@@ -2,7 +2,11 @@
   "name": "cat-clicker",
   "version": "1.0.0",
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run",
+    "dev": "vite build --watch & wrangler dev",
+    "build": "vite build",
+    "check": "svelte-check",
+    "deploy": "vite build && wrangler deploy"
   },
   "type": "module",
   "private": true,

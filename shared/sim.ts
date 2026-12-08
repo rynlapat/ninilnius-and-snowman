@@ -61,7 +61,7 @@ export function newState(cat: Cat, now: number, rng: Rng): GameState {
     boostUntil: 0,
     boostTapsLeft: 0,
     golden: { id: 1, at: nextGoldenAt(now, rng) },
-    tapTokens: 0,
+    tapTokens: TAP_BURST_PER_SEC,
     tapAt: now,
     hour: { key: hourKey(now), count: 0 },
     day: { key: dayKey(now), count: 0 },

@@ -1,0 +1,186 @@
+import type { JoinResponse, LeaderboardResponse, StateResponse, SyncResponse } from '../../shared/api'
+import { SYNC_MIN_MS, type Cat, type CosmeticId, type ItemId, type Slot } from '../../shared/rules'
+import { advance, applyEvents, goldenVisible, rebase, type GameEvent, type GameState, type Who } from '../../shared/sim'
+import { api } from './api'
+
+export interface KeyValue { get(k: string): string | null; set(k: string, v: string): void; remove(k: string): void }
+
+interface Saved { token: string; seq: number; pending: GameEvent[]; server: GameState | null; offset: number }
+
+const KEY = 'nn-sn-v1'
+
+export class GameClient {
+  state = $state<GameState | null>(null)
+  status = $state<'ok' | 'offline' | 'capped'>('ok')
+  away = $state<number | null>(null)
+  joined = $state(false)
+  pending: GameEvent[] = []
+
+  #fetch: typeof fetch
+  #storage: KeyValue
+  #now: () => number
+  #token: string | null = null
+  #seq = 0
+  #offset = 0
+  #server: GameState | null = null
+  #sending = 0
+  #lastSend = -Infinity
+  #inflight: Promise<void> | null = null
+
+  constructor(opts: { fetch: typeof fetch; storage: KeyValue; now: () => number }) {
+    this.#fetch = opts.fetch
+    this.#storage = opts.storage
+    this.#now = opts.now
+    try {
+      const saved = JSON.parse(this.#storage.get(KEY) ?? 'null') as Saved | null
+      if (saved?.token) {
+        this.#token = saved.token
+        this.#seq = saved.seq
+        this.pending = saved.pending
+        this.#server = saved.server
+        this.#offset = saved.offset
+      }
+    } catch {
+      this.#storage.remove(KEY)
+    }
+  }
+
+  serverNow(): number {
+    return this.#now() + this.#offset
+  }
+
+  async join(name: string, cat: Cat): Promise<'ok' | 'name_taken' | 'invalid' | 'offline'> {
+    const r = await api<JoinResponse>(this.#fetch, '/api/players', { method: 'POST', body: JSON.stringify({ name, cat }) })
+    if (!r.ok) return r.status === 409 ? 'name_taken' : r.status === 400 ? 'invalid' : 'offline'
+    this.#token = r.data.token
+    this.#seq = 0
+    this.pending = []
+    this.#accept(r.data.state, r.data.serverNow)
+    this.joined = true
+    this.status = 'ok'
+    return 'ok'
+  }
+
+  async load(): Promise<void> {
+    if (!this.#token) {
+      this.joined = false
+      return
+    }
+    const r = await api<StateResponse>(this.#fetch, '/api/state', {}, this.#token)
+    if (r.ok) {
+      this.#accept(r.data.state, r.data.serverNow)
+      this.away = r.data.away
+      this.status = 'ok'
+      this.joined = true
+    } else if (r.status === 401) {
+      this.#logout()
+    } else {
+      this.status = 'offline'
+      if (this.#server) this.state = rebase(this.#server, this.pending, this.serverNow())
+      this.joined = this.state !== null
+    }
+  }
+
+  tick(): void {
+    if (!this.state) return
+    advance(this.state, this.serverNow())
+    void this.flush()
+  }
+
+  tap(): void {
+    if (!this.state) return
+    const boosted = this.serverNow() < this.state.boostUntil
+    const last = this.pending.length > this.#sending ? this.pending[this.pending.length - 1] : null
+    if (last?.type === 'tap' && last.boosted === boosted) last.n++
+    else this.pending.push({ type: 'tap', n: 1, boosted })
+    applyEvents(this.state, [{ type: 'tap', n: 1, boosted }], this.serverNow())
+    this.#save()
+  }
+
+  buy(item: ItemId): void {
+    this.#act({ type: 'buy', item })
+  }
+
+  claimGolden(): void {
+    if (!this.state || !goldenVisible(this.state, this.serverNow())) return
+    this.#act({ type: 'golden', id: this.state.golden.id })
+    void this.flush(true)
+  }
+
+  equip(who: Who, slot: Slot, cosmetic: CosmeticId | null): void {
+    this.#act({ type: 'equip', who, slot, cosmetic })
+  }
+
+  setFront(who: Who): void {
+    this.#act({ type: 'front', who })
+  }
+
+  flush(force = false): Promise<void> {
+    if (this.#inflight) return force ? this.#inflight.then(() => this.flush(true)) : this.#inflight
+    if (!this.#token || this.pending.length === 0) return Promise.resolve()
+    if (!force && this.#now() - this.#lastSend < SYNC_MIN_MS) return Promise.resolve()
+    const sent = this.pending.slice()
+    const seq = this.#seq + 1
+    this.#sending = sent.length
+    this.#lastSend = this.#now()
+    this.#inflight = this.#send(seq, sent).finally(() => {
+      this.#sending = 0
+      this.#inflight = null
+    })
+    return this.#inflight
+  }
+
+  async leaderboard(): Promise<LeaderboardResponse | null> {
+    const r = await api<LeaderboardResponse>(this.#fetch, '/api/leaderboard', {}, this.#token)
+    return r.ok ? r.data : null
+  }
+
+  async #send(seq: number, sent: GameEvent[]): Promise<void> {
+    const body = JSON.stringify({ seq, events: sent })
+    const r = await api<SyncResponse>(this.#fetch, '/api/sync', { method: 'POST', body, keepalive: true }, this.#token)
+    if (r.ok) {
+      this.pending.splice(0, sent.length)
+      this.#seq = seq
+      this.#accept(r.data.state, r.data.serverNow)
+      this.status = r.data.capped ? 'capped' : 'ok'
+      if (r.data.away !== null) this.away = r.data.away
+    } else if (r.status === 401) {
+      this.#logout()
+    } else if (r.status === 400) {
+      this.pending.splice(0, sent.length)
+      this.#save()
+      await this.load()
+    } else {
+      this.status = 'offline'
+    }
+  }
+
+  #act(e: GameEvent): void {
+    if (!this.state) return
+    this.pending.push(e)
+    applyEvents(this.state, [e], this.serverNow())
+    this.#save()
+  }
+
+  #accept(server: GameState, serverNow: number): void {
+    this.#offset = serverNow - this.#now()
+    this.#server = server
+    this.state = rebase(server, this.pending, this.serverNow())
+    this.#save()
+  }
+
+  #logout(): void {
+    this.#storage.remove(KEY)
+    this.#token = null
+    this.#server = null
+    this.pending = []
+    this.state = null
+    this.joined = false
+  }
+
+  #save(): void {
+    if (!this.#token) return
+    const saved: Saved = { token: this.#token, seq: this.#seq, pending: this.pending, server: this.#server, offset: this.#offset }
+    this.#storage.set(KEY, JSON.stringify(saved))
+  }
+}

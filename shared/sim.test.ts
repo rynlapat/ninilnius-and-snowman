@@ -23,8 +23,13 @@ test('auto income accrues and caps 8h after last sync', () => {
 
 test('taps limited by burst tokens', () => {
   const r = applyEvents(s, [{ type: 'tap', n: 500, boosted: false }], t0 + 10_000)
-  expect(s.balance).toBe(200)
-  expect(r.rejected).toBe(300)
+  expect(s.balance).toBe(220)
+  expect(r.rejected).toBe(280)
+})
+
+test('first taps right after joining are credited', () => {
+  applyEvents(s, [{ type: 'tap', n: 3, boosted: false }], t0)
+  expect(s.balance).toBe(3)
 })
 
 test('hour and day caps', () => {
