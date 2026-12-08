@@ -118,8 +118,9 @@ export class GameClient {
     this.#act({ type: 'front', who })
   }
 
-  setCountry(code: string): void {
+  setCountry(code: string): Promise<void> {
     this.#act({ type: 'country', code })
+    return this.flush(true)
   }
 
   flush(force = false, keepalive = false): Promise<void> {
@@ -136,7 +137,8 @@ export class GameClient {
   }
 
   async leaderboard(scope: 'world' | 'country'): Promise<LeaderboardResponse | null> {
-    const r = await api<LeaderboardResponse>(this.#fetch, `/api/leaderboard?scope=${scope}`, {}, this.#token)
+    const query = scope === 'country' && this.state ? `scope=country&country=${this.state.country}` : `scope=${scope}`
+    const r = await api<LeaderboardResponse>(this.#fetch, `/api/leaderboard?${query}`, {}, this.#token)
     return r.ok ? r.data : null
   }
 

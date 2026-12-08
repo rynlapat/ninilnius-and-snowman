@@ -94,13 +94,16 @@
   }
 </script>
 
+<svelte:window onkeydown={e => e.key === 'Escape' && stage && dismiss()} />
+
 {#if item}
   <div class="toast" role="status">
     <Cat kind={s.cat} outfit={{ [item.slot]: item.id }} size={56} />
     <span>ได้{item.name}แล้ว!</span>
   </div>
 {:else if stage}
-  <div class="overlay" role="dialog" aria-modal="true" aria-labelledby="celebrate-title" style="--accent: {stage.accent}">
+  <!-- svelte-ignore a11y_click_events_have_key_events -->
+  <div class="overlay" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="celebrate-title" style="--accent: {stage.accent}" onclick={dismiss}>
     <div class="confetti" aria-hidden="true">
       {#each confetti as c, i (i)}
         <span class:round={c.round} style="left: {c.left}%; animation-delay: {c.delay}s; animation-duration: {c.duration}s"></span>

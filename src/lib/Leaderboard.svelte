@@ -11,10 +11,12 @@
   let failed = $state(false)
   let scope = $state<'world' | 'country'>('world')
   const mine = $derived(game.state?.country ?? 'TH')
+  const target = $derived(scope === 'country' ? mine : '')
 
-  async function refresh(want: 'world' | 'country') {
+  async function refresh(want: 'world' | 'country', country: string) {
+    await game.flush()
     const r = await game.leaderboard(want)
-    if (want !== scope) return
+    if (want !== scope || country !== target) return
     failed = r === null
     if (r) data = r
   }
@@ -22,9 +24,10 @@
   $effect(() => {
     if (!active) return
     const want = scope
+    const country = target
     data = null
-    void refresh(want)
-    const timer = setInterval(() => refresh(want), LEADERBOARD_POLL_MS)
+    void refresh(want, country)
+    const timer = setInterval(() => refresh(want, country), LEADERBOARD_POLL_MS)
     return () => clearInterval(timer)
   })
 

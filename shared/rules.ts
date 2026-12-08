@@ -31,7 +31,7 @@ export const STAGES: readonly StageInfo[] = [
   { n: 5, name: 'ชุดม่วงลาเวนเดอร์', accent: '#9b7be0', bg: ['#efe8ff', '#fbf8ff'] },
   { n: 6, name: 'ชุดแดงเชอร์รี', accent: '#e5484d', bg: ['#ffe5e5', '#fff8f8'] },
   { n: 7, name: 'ชุดทะเลมิ้นต์', accent: '#2fc1b5', bg: ['#dff8f5', '#f6fffd'] },
-  { n: 8, name: 'ชุดดาราราตรี', accent: '#3d4a9e', bg: ['#dfe3ff', '#f5f6ff'] },
+  { n: 8, name: 'ชุดดาราราตรี', accent: '#5468e0', bg: ['#dfe3ff', '#f5f6ff'] },
   { n: 9, name: 'ชุดยูนิคอร์นพาสเทล', accent: '#c38bff', bg: ['#fdf0ff', '#f0fbff'] },
   { n: 10, name: 'ชุดทองราชา', accent: '#f4c542', bg: ['#fff6d6', '#fffdf3'] },
 ]

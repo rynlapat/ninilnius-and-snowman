@@ -132,7 +132,8 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     let country: string | null = null
     if (params.get('scope') === 'country') {
       const asked = params.get('country')
-      country = isCountry(asked) ? asked : (row?.country ?? null)
+      if (asked !== null && !isCountry(asked)) throw invalid()
+      country = asked ?? row?.country ?? null
       if (!country) throw invalid()
     }
     return json(await leaderboard(env.DB, Date.now(), row?.id ?? null, country))

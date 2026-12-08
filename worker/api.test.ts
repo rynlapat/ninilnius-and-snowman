@@ -213,6 +213,8 @@ test('country leaderboard ranks within the country', async () => {
   expect((await board(token, '?scope=world')).me?.rank).toBe(59)
   expect((await board(undefined, '?scope=country&country=JP')).top).toHaveLength(50)
   expect((await boardRaw(undefined, '?scope=country')).status).toBe(400)
+  expect((await boardRaw(token, '?scope=country&country=ZZ')).status).toBe(400)
+  expect((await boardRaw(token, '?scope=country&country=jp')).status).toBe(400)
 })
 
 test('leaderboard rows carry stage badge from stored lifetime', async () => {

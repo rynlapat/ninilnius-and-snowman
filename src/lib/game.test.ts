@@ -31,6 +31,10 @@ function fakeServer(skew = 0) {
     const token = new Headers(init?.headers).get('authorization')?.slice(7) ?? ''
     const s = players.get(token)
     if (!s) return json({ error: 'unauthorized' }, 401)
+    if (url.includes('/api/leaderboard')) {
+      const params = new URL(url, 'http://x').searchParams
+      return json({ scope: params.get('scope'), country: params.get('country'), top: [], me: null })
+    }
     if (url.endsWith('/api/state')) {
       advance(s, clock())
       s.syncedAt = clock()
@@ -204,8 +208,17 @@ test('setCountry is optimistic and synced', async () => {
   const server = fakeServer()
   const c = client(server)
   await c.join('a', 'black', 'TH')
-  c.setCountry('JP')
+  const sent = c.setCountry('JP')
   expect(c.state?.country).toBe('JP')
-  await c.flush(true)
+  await sent
   expect(server.players.get('t0')?.country).toBe('JP')
+  expect(c.pending).toHaveLength(0)
+})
+
+test('country leaderboard asks for the local country', async () => {
+  const c = client(fakeServer())
+  await c.join('a', 'black', 'TH')
+  c.setCountry('JP')
+  expect((await c.leaderboard('country'))?.country).toBe('JP')
+  expect((await c.leaderboard('world'))?.country).toBeNull()
 })
