@@ -49,12 +49,18 @@ const STAGE_PIECES: readonly [Shape, string, Shape, string, Shape, string][] = [
   ['bell', 'กระดิ่งทองคำ', 'monocle', 'แว่นข้างเดียวทองคำ', 'crown', 'มงกุฎทองคำ'],
 ]
 
-const sig2 = (n: number) => {
-  const p = 10 ** (Math.floor(Math.log10(n)) - 1)
-  return Math.round(n / p) * p
-}
-
-const STAGE_TARGETS: readonly number[] = [200, 1500, 6000, ...Array.from({ length: 27 }, (_, i) => sig2(6000 * 4.5 ** ((i + 1) / 3)))]
+const STAGE_TARGETS: readonly number[] = [
+  200, 1_500, 6_000,
+  1_200_000, 2_400_000, 3_600_000,
+  10_000_000, 17_000_000, 23_000_000,
+  350_000_000, 670_000_000, 990_000_000,
+  1_600_000_000, 2_100_000_000, 2_700_000_000,
+  4_100_000_000, 5_600_000_000, 7_000_000_000,
+  8_300_000_000, 9_700_000_000, 11_000_000_000,
+  13_000_000_000, 14_000_000_000, 16_000_000_000,
+  18_000_000_000, 19_000_000_000, 21_000_000_000,
+  24_000_000_000, 26_000_000_000, 29_000_000_000,
+]
 
 export const COSMETICS: readonly Cosmetic[] = [
   ...STAGE_PIECES.flatMap(([neck, neckName, face, faceName, head, headName], i) => {
