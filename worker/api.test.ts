@@ -1,6 +1,6 @@
 import { SELF, env } from 'cloudflare:test'
 import { expect, test } from 'vitest'
-import type { JoinResponse, StateResponse, SyncResponse } from '../shared/api'
+import type { JoinResponse, LeaderboardResponse, StateResponse, SyncResponse } from '../shared/api'
 import type { GameEvent, GameState } from '../shared/sim'
 import { hashToken } from './auth'
 import { loadByToken, saveIfVersion } from './db'
@@ -125,4 +125,47 @@ test('malformed bodies are 400', async () => {
   ]
   for (const body of bad) expect((await syncRaw(token, body)).status).toBe(400)
   expect((await sync('0'.repeat(64), 1, [])).status).toBe(401)
+})
+
+async function insertRaw(name: string, lifetime: number, perSec: number, syncedAt: number) {
+  await env.DB.prepare(
+    'INSERT INTO players (name, name_key, token_hash, cat, state, lifetime, per_sec, synced_at, outfit) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(name, name.toLowerCase(), `hash-${name}`, 'white', '{}', lifetime, perSec, syncedAt, JSON.stringify({ neck: 'scarf' })).run()
+}
+
+async function board(token?: string) {
+  const headers: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {}
+  return (await (await SELF.fetch(`${base}/leaderboard`, { headers })).json()) as LeaderboardResponse
+}
+
+test('leaderboard ranks by projected lifetime', async () => {
+  const now = Date.now()
+  await insertRaw('steady', 5000, 0, now)
+  await insertRaw('idler', 1000, 10, now - 3600_000)
+  await insertRaw('small', 2000, 0, now)
+  const b = await board()
+  expect(b.top.slice(0, 3).map(r => r.name)).toEqual(['idler', 'steady', 'small'])
+  expect(b.top[0].rank).toBe(1)
+  expect(b.top[0].lifetime).toBeGreaterThanOrEqual(37_000)
+  expect(b.top[0].outfit).toEqual({ neck: 'scarf' })
+  expect(b.me).toBeNull()
+})
+
+test('leaderboard includes me outside top 50', async () => {
+  await env.DB.prepare('DELETE FROM players').run()
+  const now = Date.now()
+  for (let i = 0; i < 55; i++) await insertRaw(`p${i}`, 1000 + i, 0, now)
+  const { token } = await joined('latecomer', 'white')
+  const b = await board(token)
+  expect(b.top).toHaveLength(50)
+  expect(b.top.some(r => r.me)).toBe(false)
+  expect(b.me?.rank).toBe(56)
+  expect(b.me?.name).toBe('latecomer')
+  expect(b.me?.me).toBe(true)
+})
+
+test('leaderboard projection caps at 8h', async () => {
+  await insertRaw('sleeper', 0, 1, Date.now() - 72 * 3600_000)
+  const b = await board()
+  expect(b.top.find(r => r.name === 'sleeper')?.lifetime).toBe(8 * 3600)
 })

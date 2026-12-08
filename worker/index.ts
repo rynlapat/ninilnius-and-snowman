@@ -2,7 +2,7 @@ import type { ApiError, JoinResponse, StateResponse, SyncResponse } from '../sha
 import { AWAY_NOTICE_MS, COSMETICS, GOLDEN_GRACE_MS, GOLDEN_VISIBLE_MS, ITEMS, type Cat, type Slot } from '../shared/rules'
 import { advance, applyEvents, newState, rollGolden, type GameEvent, type GameState, type Who } from '../shared/sim'
 import { bearer, hashToken, newToken } from './auth'
-import { insertPlayer, loadById, loadByToken, saveIfVersion, type PlayerRow } from './db'
+import { insertPlayer, leaderboard, loadById, loadByToken, saveIfVersion, type PlayerRow } from './db'
 import { normalizeName } from './names'
 
 const MAX_EVENTS = 500
@@ -113,6 +113,11 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     const row = await authed(req, env)
     const { seq, events } = parseSync(await body(req))
     return json(await syncPlayer(env, row, seq, events))
+  }
+  if (req.method === 'GET' && path === '/api/leaderboard') {
+    const token = bearer(req)
+    const row = token ? await loadByToken(env.DB, await hashToken(token)) : null
+    return json(await leaderboard(env.DB, Date.now(), row?.id ?? null))
   }
   return json({ error: 'invalid' } satisfies ApiError, 404)
 }
