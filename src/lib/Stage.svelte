@@ -35,7 +35,6 @@
 
   $effect(() => {
     let frame = requestAnimationFrame(function loop() {
-      game.tick()
       now = game.serverNow()
       frame = requestAnimationFrame(loop)
     })
@@ -55,14 +54,6 @@
     }
     schedule()
     return () => clearTimeout(timer)
-  })
-
-  $effect(() => {
-    const hidden = () => {
-      if (document.hidden) void game.flush(true)
-    }
-    document.addEventListener('visibilitychange', hidden)
-    return () => document.removeEventListener('visibilitychange', hidden)
   })
 
   $effect(() => {

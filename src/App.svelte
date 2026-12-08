@@ -1,7 +1,12 @@
 <script lang="ts">
   import { GameClient } from './lib/game.svelte'
   import Join from './lib/Join.svelte'
+  import Leaderboard from './lib/Leaderboard.svelte'
+  import Shop from './lib/Shop.svelte'
   import Stage from './lib/Stage.svelte'
+  import Wardrobe from './lib/Wardrobe.svelte'
+
+  type Tab = 'play' | 'shop' | 'wardrobe' | 'rank'
 
   const game = new GameClient({
     fetch: fetch.bind(window),
@@ -13,18 +18,119 @@
     now: () => Date.now(),
   })
 
+  const TABS: { id: Tab; icon: string; label: string }[] = [
+    { id: 'play', icon: '🐾', label: 'เล่น' },
+    { id: 'shop', icon: '🛒', label: 'ร้าน' },
+    { id: 'wardrobe', icon: '🎀', label: 'แต่งตัว' },
+    { id: 'rank', icon: '🏆', label: 'อันดับ' },
+  ]
+
+  const media = matchMedia('(min-width: 900px)')
+  let wide = $state(media.matches)
+  let tab = $state<Tab>('play')
+  let middle = $state<'shop' | 'wardrobe'>('shop')
   let ready = $state(false)
+
+  $effect(() => {
+    const change = () => (wide = media.matches)
+    media.addEventListener('change', change)
+    return () => media.removeEventListener('change', change)
+  })
+
+  $effect(() => {
+    if (!game.joined) return
+    let frame = requestAnimationFrame(function loop() {
+      game.tick()
+      frame = requestAnimationFrame(loop)
+    })
+    const hidden = () => {
+      if (document.hidden) void game.flush(true)
+    }
+    document.addEventListener('visibilitychange', hidden)
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('visibilitychange', hidden)
+    }
+  })
+
   game.load().then(() => (ready = true))
 </script>
+
+<div class="snow" aria-hidden="true"></div>
 
 {#if !ready}
   <p class="center">กำลังโหลด…</p>
 {:else if !game.joined}
   <Join {game} />
+{:else if wide}
+  <div class="desk">
+    <section class="col"><Stage {game} /></section>
+    <section class="col panel">
+      <div class="seg" role="tablist">
+        <button role="tab" aria-selected={middle === 'shop'} onclick={() => (middle = 'shop')}>ร้าน</button>
+        <button role="tab" aria-selected={middle === 'wardrobe'} onclick={() => (middle = 'wardrobe')}>แต่งตัว</button>
+      </div>
+      {#if middle === 'shop'}<Shop {game} />{:else}<Wardrobe {game} />{/if}
+    </section>
+    <section class="col panel">
+      <h2>อันดับ</h2>
+      <Leaderboard {game} active={true} />
+    </section>
+  </div>
 {:else}
-  <Stage {game} />
+  <div class="phone">
+    <main class:pad={tab !== 'play'}>
+      {#if tab === 'play'}
+        <Stage {game} />
+      {:else if tab === 'shop'}
+        <h2>ร้าน</h2><Shop {game} />
+      {:else if tab === 'wardrobe'}
+        <h2>แต่งตัว</h2><Wardrobe {game} />
+      {:else}
+        <h2>อันดับ</h2><Leaderboard {game} active={true} />
+      {/if}
+    </main>
+    <nav class="tabs">
+      {#each TABS as t (t.id)}
+        <button aria-current={tab === t.id ? 'page' : undefined} onclick={() => (tab = t.id)}>
+          <span class="ti" aria-hidden="true">{t.icon}</span>{t.label}
+        </button>
+      {/each}
+    </nav>
+  </div>
 {/if}
 
 <style>
   .center { text-align: center; margin-top: 40vh; }
+  .snow {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .55;
+    background-image:
+      radial-gradient(3px 3px at 20px 30px, #fff 50%, transparent 51%),
+      radial-gradient(2px 2px at 120px 90px, #fff 50%, transparent 51%),
+      radial-gradient(3px 3px at 210px 160px, #fff 50%, transparent 51%),
+      radial-gradient(2px 2px at 300px 60px, #fff 50%, transparent 51%);
+    background-size: 340px 220px;
+    animation: fall 18s linear infinite;
+  }
+  @keyframes fall { to { background-position: 40px 220px, -30px 220px, 20px 220px, -10px 220px; } }
+  .desk {
+    position: relative; z-index: 1; height: 100dvh; max-width: 1280px; margin: 0 auto; padding: 16px; gap: 16px;
+    display: grid; grid-template-columns: minmax(320px, 1fr) minmax(340px, 1fr) minmax(300px, .9fr);
+  }
+  .col { min-height: 0; overflow-y: auto; border-radius: 24px; }
+  .panel { background: #ffffffb3; padding: 14px; backdrop-filter: blur(6px); }
+  h2 { margin: 4px 0 12px; font-size: 1.15rem; }
+  .seg { display: flex; background: #efe8ff; border-radius: 999px; padding: 3px; margin-bottom: 12px; }
+  .seg button { flex: 1; border: 0; border-radius: 999px; padding: 9px; cursor: pointer; background: none; font-weight: 600; }
+  .seg button[aria-selected='true'] { background: #fff; box-shadow: 0 1px 4px #8e6bd833; }
+  .phone { position: relative; z-index: 1; height: 100dvh; display: grid; grid-template-rows: 1fr auto; }
+  main { min-height: 0; overflow-y: auto; }
+  main.pad { padding: 14px 14px 20px; }
+  .tabs {
+    display: grid; grid-template-columns: repeat(4, 1fr); background: #fffffff2; box-shadow: 0 -4px 16px #8e6bd822;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .tabs button { min-height: 58px; border: 0; background: none; display: grid; place-items: center; gap: 0; font-size: .8rem; cursor: pointer; }
+  .tabs button[aria-current='page'] { color: #7a55d0; font-weight: 700; }
+  .ti { font-size: 1.3rem; }
 </style>
