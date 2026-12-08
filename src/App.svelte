@@ -1,6 +1,7 @@
 <script lang="ts">
   import { GameClient } from './lib/game.svelte'
   import Join from './lib/Join.svelte'
+  import Stage from './lib/Stage.svelte'
 
   const game = new GameClient({
     fetch: fetch.bind(window),
@@ -21,7 +22,7 @@
 {:else if !game.joined}
   <Join {game} />
 {:else}
-  <p class="center">{game.state?.balance}</p>
+  <Stage {game} />
 {/if}
 
 <style>

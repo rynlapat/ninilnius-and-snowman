@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { NAME_MAX, type Cat } from '../../shared/rules'
+  import { NAME_MAX, type Cat as CatKind } from '../../shared/rules'
+  import Cat from './Cat.svelte'
   import type { GameClient } from './game.svelte'
 
   let { game }: { game: GameClient } = $props()
   let name = $state('')
-  let cat = $state<Cat>('black')
+  let cat = $state<CatKind>('black')
   let error = $state('')
   let busy = $state(false)
 
@@ -37,9 +38,11 @@
   <fieldset>
     <legend>เลือกแมวของคุณ</legend>
     <button type="button" class:picked={cat === 'black'} aria-pressed={cat === 'black'} onclick={() => (cat = 'black')}>
+      <Cat kind="black" size={120} />
       <span class="label">แมวดำนินิลเนียส</span>
     </button>
     <button type="button" class:picked={cat === 'white'} aria-pressed={cat === 'white'} onclick={() => (cat = 'white')}>
+      <Cat kind="white" size={120} />
       <span class="label">แมวขาวสโนว์นัน</span>
     </button>
   </fieldset>
