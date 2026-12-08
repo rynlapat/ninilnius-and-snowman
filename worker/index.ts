@@ -1,5 +1,7 @@
-import type { ApiError, JoinResponse, StateResponse, SyncResponse } from '../shared/api'
-import { AWAY_NOTICE_MS, COSMETICS, GOLDEN_GRACE_MS, GOLDEN_VISIBLE_MS, ITEMS, MAX_SYNC_EVENTS, type Cat, type Slot } from '../shared/rules'
+import type { ApiError, GeoResponse, JoinResponse, StateResponse, SyncResponse } from '../shared/api'
+import {
+  AWAY_NOTICE_MS, COSMETICS, DEFAULT_COUNTRY, GOLDEN_GRACE_MS, GOLDEN_VISIBLE_MS, ITEMS, MAX_SYNC_EVENTS, isCountry, type Cat, type Slot,
+} from '../shared/rules'
 import { advance, applyEvents, newState, rollGolden, type GameEvent, type GameState, type Who } from '../shared/sim'
 import { bearer, hashToken, newToken } from './auth'
 import { insertPlayer, leaderboard, loadById, loadByToken, saveIfVersion, type PlayerRow } from './db'
@@ -54,6 +56,9 @@ function parseEvent(x: unknown): GameEvent {
     case 'front':
       if (isOneOf(WHO, e.who)) return { type: 'front', who: e.who }
       break
+    case 'country':
+      if (isCountry(e.code)) return { type: 'country', code: e.code }
+      break
   }
   throw invalid()
 }
@@ -65,6 +70,11 @@ function parseSync(b: Record<string, unknown>): { seq: number; events: GameEvent
   return { seq: seq as number, events: events.map(parseEvent) }
 }
 
+function geo(req: Request): string {
+  const country = req.cf?.country
+  return isCountry(country) ? country : DEFAULT_COUNTRY
+}
+
 async function authed(req: Request, env: Env): Promise<PlayerRow> {
   const token = bearer(req)
   const row = token ? await loadByToken(env.DB, await hashToken(token)) : null
@@ -72,12 +82,13 @@ async function authed(req: Request, env: Env): Promise<PlayerRow> {
   return row
 }
 
-async function syncPlayer(env: Env, first: PlayerRow, seq: number | null, events: GameEvent[]): Promise<SyncResponse> {
+async function syncPlayer(env: Env, first: PlayerRow, seq: number | null, events: GameEvent[], country: string): Promise<SyncResponse> {
   let row: PlayerRow | null = first
   for (let attempt = 0; attempt < RETRIES && row; attempt++) {
     const now = Date.now()
     const state = JSON.parse(row.state) as GameState
     if (seq !== null && seq <= state.seq) return { state, serverNow: now, away: null, rejected: 0, capped: false }
+    state.country ||= country
     const auto = advance(state, now)
     const away = now - state.syncedAt > AWAY_NOTICE_MS ? auto : null
     const { rejected, capped } = applyEvents(state, events, now, Math.random)
@@ -93,10 +104,10 @@ async function syncPlayer(env: Env, first: PlayerRow, seq: number | null, events
 async function joinPlayer(req: Request, env: Env): Promise<Response> {
   const b = await body(req)
   const name = normalizeName(b.name)
-  if (!name || !isOneOf<Cat>(['black', 'white'], b.cat)) throw invalid()
+  if (!name || !isOneOf<Cat>(['black', 'white'], b.cat) || !isCountry(b.country)) throw invalid()
   const now = Date.now()
   const token = newToken()
-  const state = newState(b.cat, now, Math.random)
+  const state = newState(b.cat, b.country, now, Math.random)
   const result = await insertPlayer(env.DB, { ...name, tokenHash: await hashToken(token), state })
   if (result === 'taken') throw new HttpError(409, 'name_taken')
   return json({ token, state, serverNow: now } satisfies JoinResponse, 201)
@@ -105,18 +116,26 @@ async function joinPlayer(req: Request, env: Env): Promise<Response> {
 async function route(req: Request, env: Env, path: string): Promise<Response> {
   if (req.method === 'POST' && path === '/api/players') return joinPlayer(req, env)
   if (req.method === 'GET' && path === '/api/state') {
-    const { state, serverNow, away } = await syncPlayer(env, await authed(req, env), null, [])
+    const { state, serverNow, away } = await syncPlayer(env, await authed(req, env), null, [], geo(req))
     return json({ state, serverNow, away } satisfies StateResponse)
   }
   if (req.method === 'POST' && path === '/api/sync') {
     const row = await authed(req, env)
     const { seq, events } = parseSync(await body(req))
-    return json(await syncPlayer(env, row, seq, events))
+    return json(await syncPlayer(env, row, seq, events, geo(req)))
   }
+  if (req.method === 'GET' && path === '/api/geo') return json({ country: geo(req) } satisfies GeoResponse)
   if (req.method === 'GET' && path === '/api/leaderboard') {
     const token = bearer(req)
     const row = token ? await loadByToken(env.DB, await hashToken(token)) : null
-    return json(await leaderboard(env.DB, Date.now(), row?.id ?? null))
+    const params = new URL(req.url).searchParams
+    let country: string | null = null
+    if (params.get('scope') === 'country') {
+      const asked = params.get('country')
+      country = isCountry(asked) ? asked : (row?.country ?? null)
+      if (!country) throw invalid()
+    }
+    return json(await leaderboard(env.DB, Date.now(), row?.id ?? null, country))
   }
   return json({ error: 'invalid' } satisfies ApiError, 404)
 }
