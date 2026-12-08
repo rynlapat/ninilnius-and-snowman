@@ -30,6 +30,7 @@
   let tab = $state<Tab>('play')
   let middle = $state<'shop' | 'wardrobe'>('shop')
   let ready = $state(false)
+  let blocked = $state(false)
 
   $effect(() => {
     const change = () => (wide = media.matches)
@@ -44,7 +45,7 @@
       frame = requestAnimationFrame(loop)
     })
     const hidden = () => {
-      if (document.hidden) void game.flush(true)
+      if (document.hidden) void game.flush(true, true)
     }
     document.addEventListener('visibilitychange', hidden)
     return () => {
@@ -53,13 +54,32 @@
     }
   })
 
-  game.load().then(() => (ready = true))
+  function holdTab(): Promise<boolean> {
+    if (!navigator.locks) return Promise.resolve(true)
+    return new Promise(resolve => {
+      void navigator.locks.request('nn-sn-game', { ifAvailable: true }, lock => {
+        resolve(lock !== null)
+        return lock ? new Promise<void>(() => {}) : undefined
+      })
+    })
+  }
+
+  holdTab().then(async mine => {
+    if (mine) await game.load()
+    else blocked = true
+    ready = true
+  })
 </script>
 
 <div class="snow" aria-hidden="true"></div>
 
 {#if !ready}
   <p class="center">กำลังโหลด…</p>
+{:else if blocked}
+  <div class="center blocked">
+    <p>เกมเปิดอยู่ในอีกแท็บหนึ่งแล้ว ปิดแท็บนั้นก่อน แล้วโหลดหน้านี้ใหม่</p>
+    <button onclick={() => location.reload()}>โหลดใหม่</button>
+  </div>
 {:else if !game.joined}
   <Join {game} />
 {:else if wide}
@@ -102,6 +122,8 @@
 
 <style>
   .center { text-align: center; margin-top: 40vh; }
+  .blocked { position: relative; z-index: 1; margin: 35vh 24px 0; display: grid; gap: 12px; justify-items: center; }
+  .blocked button { border: 0; border-radius: 14px; padding: 10px 20px; background: #8e6bd8; color: #fff; font-weight: 700; cursor: pointer; }
   .snow {
     position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: .55;
     background-image:

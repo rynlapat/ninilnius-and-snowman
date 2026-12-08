@@ -1,11 +1,10 @@
 import type { ApiError, JoinResponse, StateResponse, SyncResponse } from '../shared/api'
-import { AWAY_NOTICE_MS, COSMETICS, GOLDEN_GRACE_MS, GOLDEN_VISIBLE_MS, ITEMS, type Cat, type Slot } from '../shared/rules'
+import { AWAY_NOTICE_MS, COSMETICS, GOLDEN_GRACE_MS, GOLDEN_VISIBLE_MS, ITEMS, MAX_SYNC_EVENTS, type Cat, type Slot } from '../shared/rules'
 import { advance, applyEvents, newState, rollGolden, type GameEvent, type GameState, type Who } from '../shared/sim'
 import { bearer, hashToken, newToken } from './auth'
 import { insertPlayer, leaderboard, loadById, loadByToken, saveIfVersion, type PlayerRow } from './db'
 import { normalizeName } from './names'
 
-const MAX_EVENTS = 500
 const MAX_TAPS = 100_000
 const RETRIES = 3
 
@@ -62,7 +61,7 @@ function parseEvent(x: unknown): GameEvent {
 function parseSync(b: Record<string, unknown>): { seq: number; events: GameEvent[] } {
   const { seq, events } = b
   if (!Number.isSafeInteger(seq) || (seq as number) < 1) throw invalid()
-  if (!Array.isArray(events) || events.length > MAX_EVENTS) throw invalid()
+  if (!Array.isArray(events) || events.length > MAX_SYNC_EVENTS) throw invalid()
   return { seq: seq as number, events: events.map(parseEvent) }
 }
 

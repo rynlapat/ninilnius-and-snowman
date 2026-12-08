@@ -1,11 +1,12 @@
 import type { JoinResponse, LeaderboardResponse, StateResponse, SyncResponse } from '../../shared/api'
-import { SYNC_MIN_MS, type Cat, type CosmeticId, type ItemId, type Slot } from '../../shared/rules'
+import { MAX_SYNC_EVENTS, SYNC_MIN_MS, type Cat, type CosmeticId, type ItemId, type Slot } from '../../shared/rules'
 import { advance, applyEvents, goldenVisible, rebase, type GameEvent, type GameState, type Who } from '../../shared/sim'
 import { api } from './api'
 
 export interface KeyValue { get(k: string): string | null; set(k: string, v: string): void; remove(k: string): void }
 
-interface Saved { token: string; seq: number; pending: GameEvent[]; server: GameState | null; offset: number }
+interface Batch { seq: number; count: number }
+interface Saved { token: string; seq: number; pending: GameEvent[]; server: GameState | null; offset: number; batch: Batch | null }
 
 const KEY = 'nn-sn-v1'
 
@@ -23,7 +24,7 @@ export class GameClient {
   #seq = 0
   #offset = 0
   #server: GameState | null = null
-  #sending = 0
+  #batch: Batch | null = null
   #lastSend = -Infinity
   #inflight: Promise<void> | null = null
 
@@ -39,6 +40,7 @@ export class GameClient {
         this.pending = saved.pending
         this.#server = saved.server
         this.#offset = saved.offset
+        this.#batch = saved.batch ?? null
       }
     } catch {
       this.#storage.remove(KEY)
@@ -54,6 +56,7 @@ export class GameClient {
     if (!r.ok) return r.status === 409 ? 'name_taken' : r.status === 400 ? 'invalid' : 'offline'
     this.#token = r.data.token
     this.#seq = 0
+    this.#batch = null
     this.pending = []
     this.#accept(r.data.state, r.data.serverNow)
     this.joined = true
@@ -90,7 +93,7 @@ export class GameClient {
   tap(): void {
     if (!this.state) return
     const boosted = this.serverNow() < this.state.boostUntil
-    const last = this.pending.length > this.#sending ? this.pending[this.pending.length - 1] : null
+    const last = this.pending.length > (this.#batch?.count ?? 0) ? this.pending[this.pending.length - 1] : null
     if (last?.type === 'tap' && last.boosted === boosted) last.n++
     else this.pending.push({ type: 'tap', n: 1, boosted })
     applyEvents(this.state, [{ type: 'tap', n: 1, boosted }], this.serverNow())
@@ -115,16 +118,14 @@ export class GameClient {
     this.#act({ type: 'front', who })
   }
 
-  flush(force = false): Promise<void> {
-    if (this.#inflight) return force ? this.#inflight.then(() => this.flush(true)) : this.#inflight
+  flush(force = false, keepalive = false): Promise<void> {
+    if (this.#inflight) return force ? this.#inflight.then(() => this.flush(true, keepalive)) : this.#inflight
     if (!this.#token || this.pending.length === 0) return Promise.resolve()
     if (!force && this.#now() - this.#lastSend < SYNC_MIN_MS) return Promise.resolve()
-    const sent = this.pending.slice()
-    const seq = this.#seq + 1
-    this.#sending = sent.length
+    this.#batch ??= { seq: this.#seq + 1, count: Math.min(this.pending.length, MAX_SYNC_EVENTS) }
+    this.#save()
     this.#lastSend = this.#now()
-    this.#inflight = this.#send(seq, sent).finally(() => {
-      this.#sending = 0
+    this.#inflight = this.#send(this.#batch, keepalive).finally(() => {
       this.#inflight = null
     })
     return this.#inflight
@@ -135,19 +136,18 @@ export class GameClient {
     return r.ok ? r.data : null
   }
 
-  async #send(seq: number, sent: GameEvent[]): Promise<void> {
-    const body = JSON.stringify({ seq, events: sent })
-    const r = await api<SyncResponse>(this.#fetch, '/api/sync', { method: 'POST', body, keepalive: true }, this.#token)
+  async #send(batch: Batch, keepalive: boolean): Promise<void> {
+    const body = JSON.stringify({ seq: batch.seq, events: this.pending.slice(0, batch.count) })
+    const r = await api<SyncResponse>(this.#fetch, '/api/sync', { method: 'POST', body, keepalive }, this.#token)
     if (r.ok) {
-      this.pending.splice(0, sent.length)
-      this.#seq = seq
       this.#accept(r.data.state, r.data.serverNow)
       this.status = r.data.capped ? 'capped' : 'ok'
       if (r.data.away !== null) this.away = r.data.away
     } else if (r.status === 401) {
       this.#logout()
     } else if (r.status === 400) {
-      this.pending.splice(0, sent.length)
+      this.pending.splice(0, batch.count)
+      this.#batch = null
       this.#save()
       await this.load()
     } else {
@@ -165,6 +165,11 @@ export class GameClient {
   #accept(server: GameState, serverNow: number): void {
     this.#offset = serverNow - this.#now()
     this.#server = server
+    if (this.#batch && server.seq >= this.#batch.seq) {
+      this.pending.splice(0, this.#batch.count)
+      this.#batch = null
+    }
+    this.#seq = Math.max(this.#seq, server.seq)
     this.state = rebase(server, this.pending, this.serverNow())
     this.#save()
   }
@@ -173,6 +178,7 @@ export class GameClient {
     this.#storage.remove(KEY)
     this.#token = null
     this.#server = null
+    this.#batch = null
     this.pending = []
     this.state = null
     this.joined = false
@@ -180,7 +186,7 @@ export class GameClient {
 
   #save(): void {
     if (!this.#token) return
-    const saved: Saved = { token: this.#token, seq: this.#seq, pending: this.pending, server: this.#server, offset: this.#offset }
+    const saved: Saved = { token: this.#token, seq: this.#seq, pending: this.pending, server: this.#server, offset: this.#offset, batch: this.#batch }
     this.#storage.set(KEY, JSON.stringify(saved))
   }
 }

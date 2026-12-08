@@ -14,7 +14,9 @@ function memory(): KeyValue & { data: Map<string, string> } {
 function fakeServer(skew = 0) {
   const players = new Map<string, GameState>()
   const seen: number[] = []
-  const ctl = { down: false, gate: null as Promise<void> | null }
+  const sizes: number[] = []
+  const keepalive: boolean[] = []
+  const ctl = { down: false, loseReply: false, gate: null as Promise<void> | null }
   const clock = () => now + skew
   const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status })
   const fetchFn = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -36,15 +38,21 @@ function fakeServer(skew = 0) {
     }
     if (ctl.gate) await ctl.gate
     seen.push(body.seq)
+    sizes.push(body.events.length)
+    keepalive.push(Boolean(init?.keepalive))
     let r = { rejected: 0, capped: false }
     if (body.seq > s.seq) {
       r = applyEvents(s, body.events, clock(), () => 0.5)
       s.syncedAt = clock()
       s.seq = body.seq
     }
+    if (ctl.loseReply) {
+      ctl.loseReply = false
+      throw new TypeError('connection lost')
+    }
     return json({ state: s, serverNow: clock(), away: null, ...r })
   }
-  return { fetchFn, players, seen, ctl }
+  return { fetchFn, players, seen, sizes, keepalive, ctl }
 }
 
 function client(server: ReturnType<typeof fakeServer>, storage = memory()) {
@@ -143,4 +151,50 @@ test('401 logs out', async () => {
   await c.load()
   expect(c.joined).toBe(false)
   expect(storage.data.has(KEY)).toBe(false)
+})
+
+test('lost reply then more taps then retry keeps everything', async () => {
+  const server = fakeServer()
+  const c = client(server)
+  await c.join('a', 'black')
+  c.tap(); c.tap(); c.tap()
+  server.ctl.loseReply = true
+  await c.flush(true)
+  expect(server.players.get('t0')?.balance).toBe(3)
+  c.tap(); c.tap()
+  await c.flush(true)
+  await c.flush(true)
+  expect(server.players.get('t0')?.balance).toBe(5)
+  expect(c.state?.balance).toBe(5)
+  expect(c.pending).toHaveLength(0)
+})
+
+test('reload after a lost reply does not count the batch twice', async () => {
+  const server = fakeServer()
+  const storage = memory()
+  const c = client(server, storage)
+  await c.join('a', 'black')
+  for (let i = 0; i < 10; i++) c.tap()
+  server.ctl.loseReply = true
+  await c.flush(true)
+  now += 1000
+  const again = client(server, storage)
+  await again.load()
+  expect(again.state?.balance).toBe(10)
+  for (let i = 0; i < 4; i++) again.tap()
+  await again.flush(true)
+  expect(server.players.get('t0')?.balance).toBe(14)
+  expect(again.state?.balance).toBe(14)
+})
+
+test('batches are capped and keepalive is only for the hidden-tab flush', async () => {
+  const server = fakeServer()
+  const c = client(server)
+  await c.join('a', 'black')
+  for (let i = 0; i < 600; i++) c.setFront('main')
+  await c.flush(true)
+  await c.flush(true, true)
+  expect(server.sizes).toEqual([500, 100])
+  expect(server.keepalive).toEqual([false, true])
+  expect(c.pending).toHaveLength(0)
 })

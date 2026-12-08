@@ -47,6 +47,7 @@ export const SECOND_CAT_AT = 3
 export const SECOND_CAT_AUTO_MULT = 1.5
 export const AWAY_NOTICE_MS = 60_000
 export const SYNC_MIN_MS = 10_000
+export const MAX_SYNC_EVENTS = 500
 export const LEADERBOARD_POLL_MS = 30_000
 export const NAME_MAX = 16
 export const THAI_OFFSET_MS = 25_200_000
