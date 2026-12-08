@@ -1,0 +1,123 @@
+import { beforeEach, expect, test } from 'vitest'
+import { advance, applyEvents, goldenVisible, newState, rebase, type GameState } from './sim'
+
+const rng = () => 0.5
+const t0 = Date.UTC(2026, 11, 8, 3)
+let s: GameState
+
+beforeEach(() => {
+  s = newState('black', t0, rng)
+})
+
+test('new state starts empty with a golden fish scheduled', () => {
+  expect(s.balance).toBe(0)
+  expect(s.golden).toEqual({ id: 1, at: t0 + 120_000 })
+  expect(s.seq).toBe(0)
+})
+
+test('auto income accrues and caps 8h after last sync', () => {
+  s.owned = { yarn: 10 }
+  expect(advance(s, t0 + 1000)).toBe(10)
+  expect(advance(s, t0 + 30 * 3600_000)).toBeCloseTo(10 * (8 * 3600 - 1))
+})
+
+test('taps limited by burst tokens', () => {
+  const r = applyEvents(s, [{ type: 'tap', n: 500, boosted: false }], t0 + 10_000)
+  expect(s.balance).toBe(200)
+  expect(r.rejected).toBe(300)
+})
+
+test('hour and day caps', () => {
+  applyEvents(s, [{ type: 'tap', n: 40_000, boosted: false }], t0 + 3 * 3600_000)
+  expect(s.hour.count).toBe(18_000)
+  s.syncedAt = s.lastAt
+  const r = applyEvents(s, [{ type: 'tap', n: 40_000, boosted: false }], t0 + 6 * 3600_000)
+  expect(s.day.count).toBe(30_000)
+  expect(r.capped).toBe(true)
+})
+
+test('day cap resets at Thai midnight', () => {
+  const nearMidnight = Date.UTC(2026, 11, 8, 16, 59)
+  const a = newState('white', nearMidnight - 3600_000 * 3, rng)
+  applyEvents(a, [{ type: 'tap', n: 30_000, boosted: false }], nearMidnight)
+  applyEvents(a, [{ type: 'tap', n: 10, boosted: false }], nearMidnight + 2 * 60_000)
+  expect(a.day.count).toBe(10)
+})
+
+test('buy needs enough balance', () => {
+  s.balance = 14
+  expect(applyEvents(s, [{ type: 'buy', item: 'milk' }], t0).rejected).toBe(1)
+  s.balance = 15
+  applyEvents(s, [{ type: 'buy', item: 'milk' }], t0)
+  expect(s.owned.milk).toBe(1)
+  expect(s.balance).toBe(0)
+})
+
+test('golden fish window, boost and boosted taps', () => {
+  const at = s.golden.at
+  expect(applyEvents(s, [{ type: 'golden', id: 1 }], at - 1, rng).rejected).toBe(1)
+  applyEvents(s, [{ type: 'golden', id: 1 }], at + 1000, rng)
+  expect(s.boostUntil).toBe(at + 11_000)
+  expect(s.golden.id).toBe(2)
+  s.tapTokens = 1000
+  applyEvents(s, [{ type: 'tap', n: 300, boosted: true }], at + 5000)
+  expect(s.balance).toBe(200 * 7 + 100)
+})
+
+test('golden fish too late is rejected', () => {
+  expect(applyEvents(s, [{ type: 'golden', id: 1 }], s.golden.at + 11_001, rng).rejected).toBe(1)
+})
+
+test('golden fish drop awards a golden-only cosmetic', () => {
+  applyEvents(s, [{ type: 'golden', id: 1 }], s.golden.at, () => 0)
+  expect(s.cosmetics.filter(c => ['mask', 'wizard', 'halo'].includes(c))).toHaveLength(1)
+})
+
+test('client golden claim without rng hides the fish', () => {
+  const at = s.golden.at
+  applyEvents(s, [{ type: 'golden', id: 1 }], at)
+  expect(goldenVisible(s, at + 1)).toBe(false)
+  expect(s.boostUntil).toBe(at + 10_000)
+})
+
+test('boosted auto income during boost window', () => {
+  s.owned = { yarn: 1 }
+  s.boostFrom = t0
+  s.boostUntil = t0 + 10_000
+  expect(advance(s, t0 + 20_000)).toBe(10 * 7 + 10)
+})
+
+test('cosmetics unlock and second cat arrives at 3', () => {
+  s.lifetime = 5999
+  s.balance = 0
+  s.owned = { yarn: 1 }
+  advance(s, t0 + 1000)
+  expect(s.cosmetics).toEqual(['scarf', 'glasses', 'bell'])
+  expect(s.secondCat).toBe(true)
+})
+
+test('equip rules', () => {
+  expect(applyEvents(s, [{ type: 'equip', who: 'main', slot: 'neck', cosmetic: 'scarf' }], t0).rejected).toBe(1)
+  s.cosmetics = ['scarf']
+  expect(applyEvents(s, [{ type: 'equip', who: 'main', slot: 'head', cosmetic: 'scarf' }], t0).rejected).toBe(1)
+  applyEvents(s, [{ type: 'equip', who: 'main', slot: 'neck', cosmetic: 'scarf' }], t0)
+  expect(s.outfits.main.neck).toBe('scarf')
+  expect(applyEvents(s, [{ type: 'equip', who: 'second', slot: 'neck', cosmetic: 'scarf' }], t0).rejected).toBe(1)
+  applyEvents(s, [{ type: 'equip', who: 'main', slot: 'neck', cosmetic: null }], t0)
+  expect(s.outfits.main.neck).toBeUndefined()
+})
+
+test('front needs the second cat', () => {
+  expect(applyEvents(s, [{ type: 'front', who: 'second' }], t0).rejected).toBe(1)
+  s.secondCat = true
+  applyEvents(s, [{ type: 'front', who: 'second' }], t0)
+  expect(s.front).toBe('second')
+})
+
+test('rebase replays unsent events on a copy', () => {
+  const server = structuredClone(s)
+  server.balance = 100
+  const local = rebase(server, [{ type: 'buy', item: 'milk' }], t0)
+  expect(local.balance).toBe(85)
+  expect(server.balance).toBe(100)
+})
