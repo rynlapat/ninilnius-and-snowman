@@ -1,14 +1,17 @@
 import type { ApiError, GeoResponse, JoinResponse, StateResponse, SyncResponse } from '../shared/api'
 import {
-  AWAY_NOTICE_MS, COSMETICS, DEFAULT_COUNTRY, GOLDEN_GRACE_MS, GOLDEN_VISIBLE_MS, ITEMS, MAX_SYNC_EVENTS, isCountry, type Cat, type Slot,
+  AWAY_NOTICE_MS, DEFAULT_COUNTRY, GOLDEN_GRACE_MS, GOLDEN_VISIBLE_MS, MAX_SYNC_EVENTS, isCountry, type Cat,
 } from '../shared/rules'
-import { advance, applyEvents, newState, rollGolden, type GameEvent, type GameState, type Who } from '../shared/sim'
+import { advance, applyEvents, isOneOf, newState, parseEvent, rollGolden, type GameEvent, type GameState } from '../shared/sim'
 import { bearer, hashToken, newToken } from './auth'
 import { insertPlayer, leaderboard, loadById, loadByToken, saveIfVersion, type PlayerRow } from './db'
 import { normalizeName } from './names'
 
-const MAX_TAPS = 100_000
 const RETRIES = 3
+const MAX_BODY = 65_536
+const ROUTES: Record<string, string> = {
+  '/api/players': 'POST', '/api/state': 'GET', '/api/sync': 'POST', '/api/geo': 'GET', '/api/leaderboard': 'GET',
+}
 
 class HttpError extends Error {
   constructor(readonly status: number, readonly code: ApiError['error']) {
@@ -16,50 +19,18 @@ class HttpError extends Error {
   }
 }
 
-const json = (data: unknown, status = 200) =>
-  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
+const json = (data: unknown, status = 200, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', ...headers } })
 
 const invalid = () => new HttpError(400, 'invalid')
 
 async function body(req: Request): Promise<Record<string, unknown>> {
+  const text = await req.text()
+  if (text.length > MAX_BODY) throw new HttpError(413, 'invalid')
   try {
-    const data: unknown = await req.json()
+    const data: unknown = JSON.parse(text)
     if (data && typeof data === 'object' && !Array.isArray(data)) return data as Record<string, unknown>
   } catch {}
-  throw invalid()
-}
-
-const isOneOf = <T extends string>(list: readonly T[], x: unknown): x is T => list.includes(x as T)
-const WHO: readonly Who[] = ['main', 'second']
-const SLOTS: readonly Slot[] = ['head', 'face', 'neck']
-const ITEM_IDS = ITEMS.map(it => it.id)
-const COSMETIC_IDS = COSMETICS.map(c => c.id)
-
-function parseEvent(x: unknown): GameEvent {
-  if (!x || typeof x !== 'object') throw invalid()
-  const e = x as Record<string, unknown>
-  switch (e.type) {
-    case 'tap':
-      if (Number.isInteger(e.n) && (e.n as number) >= 0 && (e.n as number) <= MAX_TAPS && typeof e.boosted === 'boolean')
-        return { type: 'tap', n: e.n as number, boosted: e.boosted }
-      break
-    case 'buy':
-      if (isOneOf(ITEM_IDS, e.item)) return { type: 'buy', item: e.item }
-      break
-    case 'golden':
-      if (Number.isSafeInteger(e.id) && (e.id as number) > 0) return { type: 'golden', id: e.id as number }
-      break
-    case 'equip':
-      if (isOneOf(WHO, e.who) && isOneOf(SLOTS, e.slot) && (e.cosmetic === null || isOneOf(COSMETIC_IDS, e.cosmetic)))
-        return { type: 'equip', who: e.who, slot: e.slot, cosmetic: e.cosmetic }
-      break
-    case 'front':
-      if (isOneOf(WHO, e.who)) return { type: 'front', who: e.who }
-      break
-    case 'country':
-      if (isCountry(e.code)) return { type: 'country', code: e.code }
-      break
-  }
   throw invalid()
 }
 
@@ -67,7 +38,9 @@ function parseSync(b: Record<string, unknown>): { seq: number; events: GameEvent
   const { seq, events } = b
   if (!Number.isSafeInteger(seq) || (seq as number) < 1) throw invalid()
   if (!Array.isArray(events) || events.length > MAX_SYNC_EVENTS) throw invalid()
-  return { seq: seq as number, events: events.map(parseEvent) }
+  const parsed = events.map(parseEvent)
+  if (!parsed.every((e): e is GameEvent => e !== null)) throw invalid()
+  return { seq: seq as number, events: parsed }
 }
 
 function geo(req: Request): string {
@@ -138,6 +111,7 @@ async function route(req: Request, env: Env, path: string): Promise<Response> {
     }
     return json(await leaderboard(env.DB, Date.now(), row?.id ?? null, country))
   }
+  if (ROUTES[path]) return json({ error: 'invalid' } satisfies ApiError, 405, { allow: ROUTES[path] })
   return json({ error: 'invalid' } satisfies ApiError, 404)
 }
 

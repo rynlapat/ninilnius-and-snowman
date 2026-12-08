@@ -10,3 +10,9 @@ body {
   transition: --bg1 1s, --bg2 1s;
 }
 button { font: inherit; color: inherit; }
+@media (forced-colors: active) {
+  button { outline: 1px solid ButtonText; outline-offset: -1px; }
+  [aria-pressed='true'], [aria-current='page'] { outline: 2px solid Highlight; outline-offset: 2px; }
+  button:focus-visible { outline: 3px solid Highlight; }
+  svg { forced-color-adjust: none; }
+}

@@ -1,6 +1,6 @@
 import {
   BOOST_MS, BOOST_MULT, COSMETICS, GOLDEN_DROP_CHANCE, GOLDEN_GRACE_MS, GOLDEN_MAX_MS, GOLDEN_MIN_MS,
-  GOLDEN_VISIBLE_MS, ITEMS, OFFLINE_CAP_MS, TAP_BURST_PER_SEC, TAP_DAY_MAX, TAP_HOUR_MAX,
+  GOLDEN_VISIBLE_MS, ITEMS, MAX_TAP_EVENT, OFFLINE_CAP_MS, TAP_BURST_PER_SEC, TAP_DAY_MAX, TAP_HOUR_MAX,
   THAI_OFFSET_MS, cost, isCountry, milestoneCosmetics, perSec, perTap, stageOf,
   type Cat, type CosmeticId, type ItemId, type Owned, type Slot,
 } from './rules'
@@ -27,7 +27,7 @@ export interface GameState {
   golden: { id: number; at: number }
   tapTokens: number
   tapAt: number
-  hour: { key: number; count: number }
+  hour: { key: number; counts: number[] }
   day: { key: number; count: number }
 }
 
@@ -42,7 +42,7 @@ export type GameEvent =
 export type Rng = () => number
 
 const HIDDEN = Number.MAX_SAFE_INTEGER
-const hourKey = (now: number) => Math.floor(now / 3_600_000)
+const minuteKey = (now: number) => Math.floor(now / 60_000)
 const dayKey = (now: number) => Math.floor((now + THAI_OFFSET_MS) / 86_400_000)
 const nextGoldenAt = (now: number, rng: Rng) => now + GOLDEN_MIN_MS + rng() * (GOLDEN_MAX_MS - GOLDEN_MIN_MS)
 
@@ -66,7 +66,7 @@ export function newState(cat: Cat, country: string, now: number, rng: Rng): Game
     golden: { id: 1, at: nextGoldenAt(now, rng) },
     tapTokens: TAP_BURST_PER_SEC,
     tapAt: now,
-    hour: { key: hourKey(now), count: 0 },
+    hour: { key: minuteKey(now), counts: [] },
     day: { key: dayKey(now), count: 0 },
   }
 }
@@ -111,15 +111,18 @@ export function goldenVisible(s: GameState, now: number): boolean {
 
 function tap(s: GameState, n: number, boosted: boolean, now: number) {
   if (now > s.tapAt) {
-    s.tapTokens = Math.min(TAP_DAY_MAX, s.tapTokens + (TAP_BURST_PER_SEC * (now - s.tapAt)) / 1000)
+    s.tapTokens = Math.min(TAP_HOUR_MAX, s.tapTokens + (TAP_BURST_PER_SEC * (now - s.tapAt)) / 1000)
     s.tapAt = now
   }
-  if (s.hour.key !== hourKey(now)) s.hour = { key: hourKey(now), count: 0 }
+  const minute = minuteKey(now)
+  const shift = Math.min(60, Math.max(0, minute - s.hour.key))
+  s.hour = { key: Math.max(minute, s.hour.key), counts: [...Array<number>(shift).fill(0), ...(s.hour.counts ?? [])].slice(0, 60) }
   if (s.day.key !== dayKey(now)) s.day = { key: dayKey(now), count: 0 }
+  const hourLeft = TAP_HOUR_MAX - s.hour.counts.reduce((a, b) => a + b, 0)
   const dayLeft = TAP_DAY_MAX - s.day.count
-  const credited = Math.max(0, Math.min(n, Math.floor(s.tapTokens), TAP_HOUR_MAX - s.hour.count, dayLeft))
+  const credited = Math.max(0, Math.min(n, Math.floor(s.tapTokens), hourLeft, dayLeft))
   s.tapTokens -= credited
-  s.hour.count += credited
+  s.hour.counts[0] = (s.hour.counts[0] ?? 0) + credited
   s.day.count += credited
   const boostedCount = boosted && s.boostUntil > s.syncedAt ? Math.min(credited, s.boostTapsLeft) : 0
   s.boostTapsLeft -= boostedCount
@@ -184,7 +187,43 @@ function apply(s: GameState, e: GameEvent, now: number, rng?: Rng): { rejected: 
       if (!isCountry(e.code)) return no
       s.country = e.code
       return ok
+    default:
+      return no
   }
+}
+
+export const isOneOf = <T extends string>(list: readonly T[], x: unknown): x is T => list.includes(x as T)
+const WHO: readonly Who[] = ['main', 'second']
+const SLOTS: readonly Slot[] = ['head', 'face', 'neck']
+const ITEM_IDS = ITEMS.map(it => it.id)
+const COSMETIC_IDS = COSMETICS.map(c => c.id)
+
+export function parseEvent(x: unknown): GameEvent | null {
+  if (!x || typeof x !== 'object') return null
+  const e = x as Record<string, unknown>
+  switch (e.type) {
+    case 'tap':
+      if (Number.isInteger(e.n) && (e.n as number) >= 0 && (e.n as number) <= MAX_TAP_EVENT && typeof e.boosted === 'boolean')
+        return { type: 'tap', n: e.n as number, boosted: e.boosted }
+      break
+    case 'buy':
+      if (isOneOf(ITEM_IDS, e.item)) return { type: 'buy', item: e.item }
+      break
+    case 'golden':
+      if (Number.isSafeInteger(e.id) && (e.id as number) > 0) return { type: 'golden', id: e.id as number }
+      break
+    case 'equip':
+      if (isOneOf(WHO, e.who) && isOneOf(SLOTS, e.slot) && (e.cosmetic === null || isOneOf(COSMETIC_IDS, e.cosmetic)))
+        return { type: 'equip', who: e.who, slot: e.slot, cosmetic: e.cosmetic }
+      break
+    case 'front':
+      if (isOneOf(WHO, e.who)) return { type: 'front', who: e.who }
+      break
+    case 'country':
+      if (isCountry(e.code)) return { type: 'country', code: e.code }
+      break
+  }
+  return null
 }
 
 export function applyEvents(s: GameState, events: GameEvent[], now: number, rng?: Rng): { rejected: number; capped: boolean } {

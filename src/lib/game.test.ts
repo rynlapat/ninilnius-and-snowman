@@ -222,3 +222,85 @@ test('country leaderboard asks for the local country', async () => {
   expect((await c.leaderboard('country'))?.country).toBe('JP')
   expect((await c.leaderboard('world'))?.country).toBeNull()
 })
+
+test('a save with a token but broken fields still loads', async () => {
+  const server = fakeServer()
+  const storage = memory()
+  await client(server, storage).join('a', 'black', 'TH')
+  const { token } = JSON.parse(storage.data.get(KEY)!)
+  const odd = [null, { type: 'tap2' }, { type: 'tap', n: -1, boosted: false }, { type: 'tap', n: 3, boosted: false }]
+  for (const broken of [{ token }, { token, pending: null, seq: 'x', batch: { seq: 1, count: 3 } }, { token, pending: odd, batch: { seq: 1, count: 4 } }]) {
+    storage.set(KEY, JSON.stringify(broken))
+    const c = client(server, storage)
+    await c.load()
+    expect(c.joined).toBe(true)
+    c.tap()
+    expect(c.pending.length).toBeLessThanOrEqual(2)
+    expect(c.pending.every(e => e.type === 'tap')).toBe(true)
+  }
+})
+
+test('joining clears the celebrations seen by the previous player', async () => {
+  const storage = memory()
+  storage.set('nn-sn-seen-v2', JSON.stringify({ cosmetics: ['s1-neck'], stages: [1] }))
+  await client(fakeServer(), storage).join('b', 'white', 'TH')
+  expect(storage.data.has('nn-sn-seen-v2')).toBe(false)
+})
+
+test('tap reports only what the tap itself earned', async () => {
+  const c = client(fakeServer())
+  await c.join('a', 'black', 'TH')
+  c.state!.owned = { castle: 10 }
+  now += 5_000
+  expect(c.tap()).toBe(1)
+  c.state!.tapTokens = 0
+  expect(c.tap()).toBe(0)
+})
+
+test('a login page answered with 200 is treated as offline, not as data', async () => {
+  const server = fakeServer()
+  const storage = memory()
+  await client(server, storage).join('a', 'black', 'TH')
+  const portal: typeof fetch = async () => new Response('<html>wifi login</html>', { status: 200 })
+  const c = new GameClient({ fetch: portal, storage, now: () => now })
+  await c.load()
+  expect(c.status).toBe('offline')
+  expect(c.joined).toBe(true)
+  expect(await new GameClient({ fetch: portal, storage: memory(), now: () => now }).join('b', 'white', 'TH')).toBe('offline')
+})
+
+test('a late /api/state reply does not roll back newer progress', async () => {
+  const server = fakeServer()
+  let release: () => void = () => {}
+  const held = new Promise<void>(r => (release = r))
+  const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const res = await server.fetchFn(input, init)
+    if (String(input).endsWith('/api/state')) await held
+    return res
+  }) as typeof fetch
+  const c = new GameClient({ fetch: fetchFn, storage: memory(), now: () => now })
+  await c.join('a', 'black', 'TH')
+  now += 5_000
+  const loading = c.load()
+  now += 1_000
+  for (let i = 0; i < 5; i++) c.tap()
+  await c.flush(true)
+  const after = c.state!.lifetime
+  expect(after).toBe(5)
+  release()
+  await loading
+  expect(c.state!.lifetime).toBe(after)
+})
+
+test('offline with an unreadable saved server state does not crash', async () => {
+  const storage = memory()
+  await client(fakeServer(), storage).join('a', 'black', 'TH')
+  const saved = JSON.parse(storage.data.get(KEY)!)
+  storage.set(KEY, JSON.stringify({ ...saved, server: {} }))
+  const down = fakeServer()
+  down.ctl.down = true
+  const c = client(down, storage)
+  await c.load()
+  expect(c.status).toBe('offline')
+  expect(c.hasToken).toBe(true)
+})

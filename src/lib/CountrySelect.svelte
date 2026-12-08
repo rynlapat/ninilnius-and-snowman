@@ -21,5 +21,5 @@
 </select>
 
 <style>
-  select { font: inherit; padding: 10px 12px; border-radius: 14px; border: 2px solid #d9cdf5; background: #fff; width: 100%; min-height: 44px; }
+  select { font: inherit; padding: 10px 12px; border-radius: 14px; border: 2px solid #8e6bd8; background: #fff; width: 100%; min-height: 44px; }
 </style>

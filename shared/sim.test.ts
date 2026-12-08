@@ -33,19 +33,40 @@ test('first taps right after joining are credited', () => {
   expect(s.balance).toBe(3)
 })
 
+test('tap bank refills at 20 per second up to the hourly cap', () => {
+  const r = applyEvents(s, [{ type: 'tap', n: 100_000, boosted: false }], t0 + 3600_000)
+  expect(100_000 - r.rejected).toBe(18_000)
+  expect(applyEvents(s, [{ type: 'tap', n: 100, boosted: false }], t0 + 3600_000 + 5_000).rejected).toBe(100)
+})
+
 test('hour and day caps', () => {
-  applyEvents(s, [{ type: 'tap', n: 40_000, boosted: false }], t0 + 3 * 3600_000)
-  expect(s.hour.count).toBe(18_000)
-  s.syncedAt = s.lastAt
-  const r = applyEvents(s, [{ type: 'tap', n: 40_000, boosted: false }], t0 + 6 * 3600_000)
+  const tapAt = (min: number) => applyEvents(s, [{ type: 'tap', n: 2_000, boosted: false }], t0 + min * 60_000)
+  for (let m = 1; m < 60; m++) tapAt(m)
+  expect(s.day.count).toBe(18_000)
+  expect(tapAt(60).rejected).toBe(2_000)
+  let r = { rejected: 0, capped: false }
+  for (let m = 61; m <= 300; m++) r = tapAt(m)
   expect(s.day.count).toBe(30_000)
   expect(r.capped).toBe(true)
+})
+
+test('hourly cap is a rolling hour, not the clock hour', () => {
+  const end = t0 + 3600_000 - 1000
+  applyEvents(s, [{ type: 'tap', n: 18_000, boosted: false }], end)
+  expect(applyEvents(s, [{ type: 'tap', n: 1_000, boosted: false }], end + 2000).rejected).toBe(1_000)
+  expect(applyEvents(s, [{ type: 'tap', n: 1_000, boosted: false }], end + 3600_000).rejected).toBe(0)
+})
+
+test('a saved state from before the rolling hour still taps', () => {
+  const old = s as unknown as { hour: unknown }
+  old.hour = { key: 499_000, count: 17_000 }
+  expect(applyEvents(s, [{ type: 'tap', n: 20, boosted: false }], t0 + 1000).rejected).toBe(0)
 })
 
 test('day cap resets at Thai midnight', () => {
   const nearMidnight = Date.UTC(2026, 11, 8, 16, 59)
   const a = newState('white', 'TH', nearMidnight - 3600_000 * 3, rng)
-  applyEvents(a, [{ type: 'tap', n: 30_000, boosted: false }], nearMidnight)
+  applyEvents(a, [{ type: 'tap', n: 30_000, boosted: false }], nearMidnight - 70 * 60_000)
   applyEvents(a, [{ type: 'tap', n: 10, boosted: false }], nearMidnight + 2 * 60_000)
   expect(a.day.count).toBe(10)
 })

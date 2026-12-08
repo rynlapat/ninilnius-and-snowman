@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { COSMETICS, STAGES, fmt, stagePieces, type Cat as CatKind, type Cosmetic } from '../../shared/rules'
+  import { CAT_NAMES, COSMETICS, STAGES, fmt, stagePieces, type Cat as CatKind, type Cosmetic } from '../../shared/rules'
   import type { Who } from '../../shared/sim'
   import Cat from './Cat.svelte'
   import CountrySelect from './CountrySelect.svelte'
@@ -11,7 +11,6 @@
     ...STAGES.map(st => ({ title: `ด่าน ${st.n} · ${st.name}`, pieces: stagePieces(st.n) })),
     { title: 'ของพิเศษจากปลาทอง', pieces: COSMETICS.filter(c => c.stage === null) },
   ]
-  const NAMES: Record<CatKind, string> = { black: 'นินิลเนียส', white: 'สโนว์นัน' }
 
   let who = $state<Who>('main')
   const s = $derived(game.state!)
@@ -33,15 +32,15 @@
   {#if s.secondCat}
     <div class="toggles">
       <div class="seg" role="group" aria-label="เลือกแมวที่จะแต่งตัว">
-        <button aria-pressed={who === 'main'} onclick={() => (who = 'main')}>{NAMES[s.cat]}</button>
-        <button aria-pressed={who === 'second'} onclick={() => (who = 'second')}>{NAMES[other]}</button>
+        <button aria-pressed={who === 'main'} onclick={() => (who = 'main')}>{CAT_NAMES[s.cat]}</button>
+        <button aria-pressed={who === 'second'} onclick={() => (who = 'second')}>{CAT_NAMES[other]}</button>
       </div>
-      <button class="front" aria-pressed={s.front === who} onclick={() => game.setFront(who)}>
+      <button class="front" aria-pressed={s.front === who} onclick={() => s.front !== who && game.setFront(who)}>
         {s.front === who ? 'ยืนหน้าอยู่' : 'ให้ยืนหน้า'}
       </button>
     </div>
   {:else}
-    <p class="progress">ผ่านด่าน 1 แล้ว แมว{NAMES[other]}จะมาช่วย</p>
+    <p class="progress">ผ่านด่าน 1 แล้ว แมว{CAT_NAMES[other]}จะมาช่วย</p>
   {/if}
 
   {#each GROUPS as group (group.title)}
@@ -74,9 +73,9 @@
   .preview { display: grid; place-items: center; padding: 8px; background: #fff; border-radius: 20px; }
   .toggles { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
   .seg { display: flex; background: #efe8ff; border-radius: 999px; padding: 3px; }
-  .seg button, .front { border: 0; border-radius: 999px; padding: 8px 14px; cursor: pointer; background: none; min-height: 40px; }
+  .seg button, .front { border: 0; border-radius: 999px; padding: 8px 14px; cursor: pointer; background: none; min-height: 44px; }
   .seg button[aria-pressed='true'] { background: #fff; font-weight: 700; box-shadow: 0 1px 4px #8e6bd833; }
-  .front { background: #8e6bd8; color: #fff; font-weight: 700; }
+  .front { background: #7a55d0; color: #fff; font-weight: 700; }
   .front[aria-pressed='true'] { background: #d9cdf5; color: #3b2f4a; }
   .progress { margin: 0; text-align: center; font-size: .9rem; background: #fff8dc; border-radius: 12px; padding: 8px; }
   h3 { margin: 6px 0 0; font-size: 1rem; }

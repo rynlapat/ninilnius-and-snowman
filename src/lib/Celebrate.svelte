@@ -1,14 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { COSMETICS, STAGES, stagePieces, type Cat as CatKind } from '../../shared/rules'
+  import { CAT_NAMES, COSMETICS, STAGES, stagePieces, type Cat as CatKind } from '../../shared/rules'
   import Cat from './Cat.svelte'
-  import { queue, type Seen, type Show } from './celebrate'
+  import { SEEN_KEY as KEY, queue, type Seen, type Show } from './celebrate'
   import type { GameClient } from './game.svelte'
 
   let { game }: { game: GameClient } = $props()
 
-  const KEY = 'nn-sn-seen-v2'
-  const NAMES: Record<CatKind, string> = { black: 'นินิลเนียส', white: 'สโนว์นัน' }
   const TOAST_MS = 2500
   const OVERLAY_MS = 5000
   const confetti = Array.from({ length: 36 }, (_, i) => ({
@@ -71,8 +69,23 @@
   })
 
   $effect(() => {
-    if (current?.kind === 'stage') button?.focus()
+    if (current?.kind !== 'stage' || !button) return
+    const before = document.activeElement as HTMLElement | null
+    const dialog = button.closest('.overlay')
+    const behind = [...(dialog?.parentElement?.children ?? [])].filter((el): el is HTMLElement => el !== dialog && el instanceof HTMLElement)
+    for (const el of behind) el.inert = true
+    button.focus()
+    return () => {
+      for (const el of behind) el.inert = false
+      before?.focus()
+    }
   })
+
+  function trap(e: KeyboardEvent) {
+    if (current?.kind !== 'stage' || e.key !== 'Tab') return
+    e.preventDefault()
+    button?.focus()
+  }
 
   $effect(() => () => clearTimeout(timer))
 
@@ -93,6 +106,8 @@
     pump()
   }
 </script>
+
+<svelte:window onkeydown={trap} />
 
 {#if item}
   <div class="toast" role="status">
@@ -125,7 +140,7 @@
         <span class="bounce"><Cat kind={s.cat} outfit={stageOutfit} size={170} /></span>
       </div>
       {#if stage.n === 1}
-        <p class="helper">{NAMES[other]} มาช่วยแล้ว! รายได้อัตโนมัติ x1.5</p>
+        <p class="helper">{CAT_NAMES[other]} มาช่วยแล้ว! รายได้อัตโนมัติ x1.5</p>
       {/if}
       <button bind:this={button} onclick={dismiss}>ไปต่อ</button>
     </div>
@@ -148,7 +163,7 @@
     position: relative; display: grid; justify-items: center; gap: 6px; text-align: center;
     background: #fff; border-radius: 28px; padding: 24px 28px; box-shadow: 0 12px 40px #0002; max-width: 360px; width: 100%;
   }
-  h2 { margin: 0; font-size: 1.8rem; color: var(--accent); }
+  h2 { margin: 0; font-size: 1.8rem; color: color-mix(in srgb, var(--accent) 55%, #000); }
   p { margin: 0; font-weight: 600; }
   .helper { background: #fff8dc; border-radius: 12px; padding: 6px 10px; }
   .cats { display: flex; align-items: flex-end; justify-content: center; margin: 8px 0; }
@@ -159,7 +174,7 @@
     15% { transform: translateY(0) scale(1.1, .9); }
     45% { transform: translateY(-18px) scale(.95, 1.06); }
   }
-  button { border: 0; border-radius: 16px; padding: 12px 36px; background: var(--accent); color: #fff; font-weight: 800; font-size: 1.1rem; cursor: pointer; min-height: 44px; }
+  button { border: 0; border-radius: 16px; padding: 12px 36px; background: color-mix(in srgb, var(--accent) 55%, #000); color: #fff; font-weight: 800; font-size: 1.1rem; cursor: pointer; min-height: 44px; }
   .confetti span {
     position: absolute; top: -20px; width: 10px; height: 14px; background: var(--accent); border-radius: 2px;
     animation: confetti linear infinite;
@@ -167,6 +182,14 @@
   .confetti span:nth-child(even) { background: color-mix(in srgb, var(--accent) 50%, #fff); }
   .confetti span.round { border-radius: 50%; width: 10px; height: 10px; }
   @keyframes confetti { to { transform: translateY(110vh) rotate(540deg); } }
+  @media (max-height: 500px), (max-width: 359px) {
+    .overlay { padding: 8px; }
+    .card { padding: 12px 20px; gap: 2px; }
+    h2 { font-size: 1.4rem; }
+    .cats { margin: 2px 0; }
+    .cats :global(svg) { height: 120px; width: auto; }
+    .cats .late :global(svg) { height: 86px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .bounce, .confetti span, .toast { animation: none; }
   }

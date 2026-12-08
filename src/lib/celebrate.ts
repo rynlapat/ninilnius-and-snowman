@@ -1,5 +1,7 @@
 import { COSMETICS, STAGES, stagePieces, type CosmeticId } from '../../shared/rules'
 
+export const SEEN_KEY = 'nn-sn-seen-v2'
+
 export interface Seen { cosmetics: string[]; stages: number[] }
 
 export function celebrations(cosmetics: readonly CosmeticId[], seen: Seen): { items: CosmeticId[]; stages: number[] } {

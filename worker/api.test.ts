@@ -223,3 +223,22 @@ test('leaderboard rows carry stage badge from stored lifetime', async () => {
   const b = await board()
   expect(b.top.find(r => r.name === 'badge')?.stage).toBe(2)
 })
+
+test('names cannot be invisible, bidi tricks or look-alikes of a taken name', async () => {
+  expect((await join('Mochi', 'black')).status).toBe(201)
+  for (const bad of ['\u200B\u200B', '\u3164', '\u202Egnp.exe', 'a\u2066b', 'Z' + '\u0301'.repeat(5), 'a\uD800b']) {
+    expect((await join(bad, 'black')).status).toBe(400)
+  }
+  expect((await join('Mochi\u200D', 'black')).status).toBe(409)
+  expect((await join('Ｍｏｃｈｉ', 'black')).status).toBe(409)
+  expect((await join('👨‍👩‍👧', 'white')).status).toBe(201)
+})
+
+test('oversized bodies are refused and wrong methods get 405', async () => {
+  const big = JSON.stringify({ name: 'big', cat: 'black', country: 'TH', pad: 'x'.repeat(70_000) })
+  expect((await SELF.fetch(`${base}/players`, { method: 'POST', body: big })).status).toBe(413)
+  const wrong = await SELF.fetch(`${base}/sync`)
+  expect(wrong.status).toBe(405)
+  expect(wrong.headers.get('allow')).toBe('POST')
+  expect((await SELF.fetch(`${base}/nope`)).status).toBe(404)
+})

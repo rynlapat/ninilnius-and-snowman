@@ -12,7 +12,7 @@
   {#each ITEMS as it (it.id)}
     {@const price = cost(it, s.owned)}
     <li>
-      <button class="row" disabled={s.balance < price} onclick={() => game.buy(it.id)}>
+      <button class="row" aria-disabled={s.balance < price} onclick={() => s.balance >= price && game.buy(it.id)}>
         <span class="icon" aria-hidden="true">{it.icon}</span>
         <span class="info">
           <span class="name">{it.name}</span>
@@ -30,9 +30,9 @@
 <style>
   .shop { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .row { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; background: #fff; border: 2px solid #e6dcfa; border-radius: 16px; padding: 10px 12px; cursor: pointer; min-height: 60px; }
-  .row:not(:disabled):hover { border-color: #b9a3ec; }
-  .row:not(:disabled):active { background: #f6f1ff; }
-  .row:disabled { opacity: .45; cursor: default; }
+  .row[aria-disabled='false']:hover { border-color: #b9a3ec; }
+  .row[aria-disabled='false']:active { background: #f6f1ff; }
+  .row[aria-disabled='true'] { opacity: .45; cursor: default; }
   .icon { font-size: 1.8rem; }
   .info { flex: 1; display: grid; }
   .name { font-weight: 700; }

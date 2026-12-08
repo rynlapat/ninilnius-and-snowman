@@ -109,6 +109,7 @@ export const SECOND_CAT_AUTO_MULT = 1.5
 export const AWAY_NOTICE_MS = 60_000
 export const SYNC_MIN_MS = 10_000
 export const MAX_SYNC_EVENTS = 500
+export const MAX_TAP_EVENT = 100_000
 export const LEADERBOARD_POLL_MS = 30_000
 export const NAME_MAX = 16
 export const THAI_OFFSET_MS = 25_200_000
@@ -149,14 +150,21 @@ export function nextPiece(cosmetics: readonly CosmeticId[]): Cosmetic | null {
   return COSMETICS.find(c => c.stage !== null && !cosmetics.includes(c.id)) ?? null
 }
 
+export const CAT_NAMES: Record<Cat, string> = { black: 'นินิลเนียส', white: 'สโนว์แมน' }
+
 export function currency(cat: Cat): '🐟' | '❄' {
   return cat === 'black' ? '🐟' : '❄'
 }
 
+const UNITS = [[1e33, 'Dc'], [1e30, 'No'], [1e27, 'Oc'], [1e24, 'Sp'], [1e21, 'Sx'], [1e18, 'Qi'], [1e15, 'Qa'], [1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const
+
 export function fmt(n: number): string {
   const v = Math.floor(n)
-  for (const [size, unit] of [[1e12, 'T'], [1e9, 'B'], [1e6, 'M'], [1e3, 'K']] as const) {
-    if (v >= size) return (v / size).toFixed(v >= size * 100 ? 0 : 1) + unit
+  if (!Number.isFinite(v)) return '∞'
+  for (const [size, unit] of UNITS) {
+    if (v < size) continue
+    const tenths = Math.floor(v / (size / 10))
+    return (tenths >= 1000 ? String(Math.floor(tenths / 10)) : (tenths / 10).toFixed(1)) + unit
   }
   return String(v)
 }

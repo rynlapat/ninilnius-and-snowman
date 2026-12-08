@@ -1,6 +1,7 @@
 {
-  "name": "นินิลเนียส & สโนว์นัน",
+  "name": "นินิลเนียส & สโนว์แมน",
   "short_name": "แมวคลิก",
+  "id": "/",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ede6ff",
