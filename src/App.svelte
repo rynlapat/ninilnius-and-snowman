@@ -1,12 +1,14 @@
 <script lang="ts">
+  import { STAGES, stageOf } from '../shared/rules'
+  import Celebrate from './lib/Celebrate.svelte'
+  import Character from './lib/Character.svelte'
   import { GameClient } from './lib/game.svelte'
   import Join from './lib/Join.svelte'
   import Leaderboard from './lib/Leaderboard.svelte'
   import Shop from './lib/Shop.svelte'
   import Stage from './lib/Stage.svelte'
-  import Wardrobe from './lib/Wardrobe.svelte'
 
-  type Tab = 'play' | 'shop' | 'wardrobe' | 'rank'
+  type Tab = 'play' | 'shop' | 'character' | 'rank'
 
   const game = new GameClient({
     fetch: fetch.bind(window),
@@ -21,14 +23,14 @@
   const TABS: { id: Tab; icon: string; label: string }[] = [
     { id: 'play', icon: '🐾', label: 'เล่น' },
     { id: 'shop', icon: '🛒', label: 'ร้าน' },
-    { id: 'wardrobe', icon: '🎀', label: 'แต่งตัว' },
+    { id: 'character', icon: '🐱', label: 'ตัวละคร' },
     { id: 'rank', icon: '🏆', label: 'อันดับ' },
   ]
 
   const media = matchMedia('(min-width: 900px)')
   let wide = $state(media.matches)
   let tab = $state<Tab>('play')
-  let middle = $state<'shop' | 'wardrobe'>('shop')
+  let middle = $state<'shop' | 'character'>('shop')
   let ready = $state(false)
   let blocked = $state(false)
 
@@ -36,6 +38,18 @@
     const change = () => (wide = media.matches)
     media.addEventListener('change', change)
     return () => media.removeEventListener('change', change)
+  })
+
+  $effect(() => {
+    const style = document.body.style
+    if (!game.state) {
+      for (const name of ['--bg1', '--bg2', '--accent']) style.removeProperty(name)
+      return
+    }
+    const st = STAGES[Math.min(stageOf(game.state.cosmetics), STAGES.length) - 1]
+    style.setProperty('--bg1', st.bg[0])
+    style.setProperty('--bg2', st.bg[1])
+    style.setProperty('--accent', st.accent)
   })
 
   $effect(() => {
@@ -88,9 +102,9 @@
     <section class="col panel">
       <div class="seg" role="tablist">
         <button role="tab" aria-selected={middle === 'shop'} onclick={() => (middle = 'shop')}>ร้าน</button>
-        <button role="tab" aria-selected={middle === 'wardrobe'} onclick={() => (middle = 'wardrobe')}>แต่งตัว</button>
+        <button role="tab" aria-selected={middle === 'character'} onclick={() => (middle = 'character')}>ตัวละคร</button>
       </div>
-      {#if middle === 'shop'}<Shop {game} />{:else}<Wardrobe {game} />{/if}
+      {#if middle === 'shop'}<Shop {game} />{:else}<Character {game} />{/if}
     </section>
     <section class="col panel">
       <h2>อันดับ</h2>
@@ -104,8 +118,8 @@
         <Stage {game} />
       {:else if tab === 'shop'}
         <h2>ร้าน</h2><Shop {game} />
-      {:else if tab === 'wardrobe'}
-        <h2>แต่งตัว</h2><Wardrobe {game} />
+      {:else if tab === 'character'}
+        <h2>ตัวละคร</h2><Character {game} />
       {:else}
         <h2>อันดับ</h2><Leaderboard {game} active={true} />
       {/if}
@@ -119,6 +133,8 @@
     </nav>
   </div>
 {/if}
+
+{#if ready && !blocked && game.joined}<Celebrate {game} />{/if}
 
 <style>
   .center { text-align: center; margin-top: 40vh; }

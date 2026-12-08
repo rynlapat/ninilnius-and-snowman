@@ -1,13 +1,12 @@
 <script lang="ts">
-  import { currency, fmt, perSec, perTap, type Cat as CatKind } from '../../shared/rules'
+  import { untrack } from 'svelte'
+  import { STAGES, currency, fmt, nextPiece, perSec, perTap, stageOf, stagePieces, type Cat as CatKind } from '../../shared/rules'
   import { goldenVisible, type Who } from '../../shared/sim'
   import Cat from './Cat.svelte'
   import type { GameClient } from './game.svelte'
 
   let { game }: { game: GameClient } = $props()
 
-  const SEEN_KEY = 'nn-sn-seen-second'
-  const NAMES: Record<CatKind, string> = { black: 'นินิลเนียส', white: 'สโนว์นัน' }
   const BOUNCE: Keyframe[] = [
     { transform: 'scale(1, 1)' },
     { transform: 'scale(1.18, 0.8)', offset: 0.1 },
@@ -20,8 +19,8 @@
   let now = $state(Date.now())
   let blink = $state(false)
   let pops = $state<{ id: number; x: number; y: number; text: string }[]>([])
-  let toast = $state('')
   let entering = $state(false)
+  let hadSecond = untrack(() => game.state?.secondCat ?? false)
   let stage: HTMLElement
   let popId = 0
 
@@ -32,6 +31,9 @@
   const order = $derived<Who[]>(s.secondCat ? (s.front === 'main' ? ['second', 'main'] : ['main', 'second']) : ['main'])
   const boostLeft = $derived(Math.max(0, Math.ceil((s.boostUntil - now) / 1000)))
   const golden = $derived(goldenVisible(s, now))
+  const stageN = $derived(stageOf(s.cosmetics))
+  const stageInfo = $derived(STAGES[stageN - 1])
+  const next = $derived(nextPiece(s.cosmetics))
 
   $effect(() => {
     let frame = requestAnimationFrame(function loop() {
@@ -57,11 +59,9 @@
   })
 
   $effect(() => {
-    if (!s.secondCat || localStorage.getItem(SEEN_KEY)) return
-    localStorage.setItem(SEEN_KEY, '1')
+    if (!s.secondCat || hadSecond) return
+    hadSecond = true
     entering = true
-    toast = `${NAMES[other]} มาช่วยแล้ว! รายได้อัตโนมัติ x1.5`
-    setTimeout(() => (toast = ''), 4000)
   })
 
   const rate = (n: number) => (n < 100 && !Number.isInteger(n) ? n.toFixed(1) : fmt(n))
@@ -106,6 +106,19 @@
   <header>
     <div class="balance" aria-live="polite">{icon} {fmt(s.balance)}</div>
     <div class="rates">แตะละ {fmt(perTap(s.owned))} · {rate(perSec(s.owned, s.secondCat))} ต่อวินาที</div>
+    <div class="stagebar">
+      {#if stageInfo}
+        <div class="stagename">
+          ด่าน {stageInfo.n} · {stageInfo.name}
+          <span class="dots" aria-label="ได้แล้ว {stagePieces(stageInfo.n).filter(c => s.cosmetics.includes(c.id)).length} จาก 3 ชิ้น">
+            {#each stagePieces(stageInfo.n) as c (c.id)}<span class="dot" class:on={s.cosmetics.includes(c.id)}></span>{/each}
+          </span>
+        </div>
+        {#if next}<div class="next">ชิ้นต่อไป: {next.name} ที่ {icon} {fmt(next.at ?? 0)}</div>{/if}
+      {:else}
+        <div class="stagename">ผ่านครบทุกด่านแล้ว! 🏆</div>
+      {/if}
+    </div>
   </header>
 
   {#if game.status === 'offline'}
@@ -145,7 +158,6 @@
       <button onclick={() => (game.away = null)} aria-label="ปิด">✕</button>
     </div>
   {/if}
-  {#if toast}<div class="toast" role="status">{toast}</div>{/if}
 </section>
 
 <style>
@@ -166,8 +178,13 @@
   @keyframes swim { from { transform: translateX(-10%); } 50% { transform: translateX(calc(50vw)) translateY(-14px); } to { transform: translateX(calc(100vw)); } }
   .pop { position: absolute; pointer-events: none; font-weight: 800; color: #7a55d0; white-space: nowrap; transform: translate(-50%, -50%); animation: rise .9s ease-out forwards; }
   @keyframes rise { to { transform: translate(-50%, calc(-50% - 80px)); opacity: 0; } }
-  .card, .toast { position: absolute; left: 50%; transform: translateX(-50%); background: #fff; border-radius: 16px; padding: 10px 14px; box-shadow: 0 6px 20px #8e6bd833; display: flex; gap: 10px; align-items: center; white-space: nowrap; }
+  .stagebar { margin: 8px auto 0; padding: 6px 14px; border-radius: 14px; background: #ffffffb3; display: inline-grid; gap: 2px; font-size: .9rem; }
+  .stagename { font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .dots { display: inline-flex; gap: 4px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent, #8e6bd8); }
+  .dot.on { background: var(--accent, #8e6bd8); }
+  .next { font-size: .8rem; opacity: .75; }
+  .card { position: absolute; left: 50%; transform: translateX(-50%); background: #fff; border-radius: 16px; padding: 10px 14px; box-shadow: 0 6px 20px #8e6bd833; display: flex; gap: 10px; align-items: center; white-space: nowrap; }
   .card { bottom: 16px; }
   .card button { border: 0; background: #f1ebff; border-radius: 999px; width: 28px; height: 28px; cursor: pointer; }
-  .toast { top: 110px; font-weight: 700; background: #fff8dc; }
 </style>

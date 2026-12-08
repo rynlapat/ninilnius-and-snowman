@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { COSMETICS, SECOND_CAT_AT, fmt, type Cat as CatKind, type Slot } from '../../shared/rules'
+  import { COSMETICS, STAGES, fmt, stagePieces, type Cat as CatKind, type Cosmetic } from '../../shared/rules'
   import type { Who } from '../../shared/sim'
   import Cat from './Cat.svelte'
+  import CountrySelect from './CountrySelect.svelte'
   import type { GameClient } from './game.svelte'
 
   let { game }: { game: GameClient } = $props()
 
-  const SLOTS: { slot: Slot; label: string }[] = [
-    { slot: 'head', label: 'หัว' },
-    { slot: 'face', label: 'หน้า' },
-    { slot: 'neck', label: 'คอ' },
+  const GROUPS: { title: string; pieces: Cosmetic[] }[] = [
+    ...STAGES.map(st => ({ title: `ด่าน ${st.n} · ${st.name}`, pieces: stagePieces(st.n) })),
+    { title: 'ของพิเศษจากปลาทอง', pieces: COSMETICS.filter(c => c.stage === null) },
   ]
   const NAMES: Record<CatKind, string> = { black: 'นินิลเนียส', white: 'สโนว์นัน' }
 
@@ -18,12 +18,16 @@
   const other = $derived<CatKind>(s.cat === 'black' ? 'white' : 'black')
   const kind = $derived(who === 'main' ? s.cat : other)
   const outfit = $derived(s.outfits[who])
-  const left = $derived(Math.max(0, SECOND_CAT_AT - s.cosmetics.length))
 </script>
 
-<div class="wardrobe">
+<div class="character">
   <div class="preview">
     <Cat {kind} {outfit} size={150} />
+  </div>
+
+  <div class="country">
+    <span>ประเทศ</span>
+    <CountrySelect value={s.country} onchange={code => game.setCountry(code)} />
   </div>
 
   {#if s.secondCat}
@@ -37,23 +41,23 @@
       </button>
     </div>
   {:else}
-    <p class="progress">ปลดล็อกอีก {left} ชิ้น แมว{NAMES[other]}จะมาช่วย</p>
+    <p class="progress">ผ่านด่าน 1 แล้ว แมว{NAMES[other]}จะมาช่วย</p>
   {/if}
 
-  {#each SLOTS as { slot, label } (slot)}
-    <h3>{label}</h3>
+  {#each GROUPS as group (group.title)}
+    <h3>{group.title}</h3>
     <div class="tiles">
-      {#each COSMETICS.filter(c => c.slot === slot) as c (c.id)}
+      {#each group.pieces as c (c.id)}
         {@const unlocked = s.cosmetics.includes(c.id)}
-        {@const worn = outfit[slot] === c.id}
+        {@const worn = outfit[c.slot] === c.id}
         <button
           class="tile"
           class:worn
           disabled={!unlocked}
           aria-pressed={worn}
-          onclick={() => game.equip(who, slot, worn ? null : c.id)}
+          onclick={() => game.equip(who, c.slot, worn ? null : c.id)}
         >
-          <span class="art" class:locked={!unlocked}><Cat kind={kind} outfit={{ [slot]: c.id }} size={56} /></span>
+          <span class="art" class:locked={!unlocked}><Cat kind={kind} outfit={{ [c.slot]: c.id }} size={56} /></span>
           <span class="name">{c.name}</span>
           {#if !unlocked}
             <span class="hint">{c.at === null ? 'ได้จากปลาทอง' : `ปลดล็อกที่ ${fmt(c.at)}`}</span>
@@ -65,7 +69,8 @@
 </div>
 
 <style>
-  .wardrobe { display: grid; gap: 10px; }
+  .character { display: grid; gap: 10px; }
+  .country { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; font-weight: 600; }
   .preview { display: grid; place-items: center; padding: 8px; background: #fff; border-radius: 20px; }
   .toggles { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
   .seg { display: flex; background: #efe8ff; border-radius: 999px; padding: 3px; }
@@ -75,7 +80,7 @@
   .front[aria-pressed='true'] { background: #d9cdf5; color: #3b2f4a; }
   .progress { margin: 0; text-align: center; font-size: .9rem; background: #fff8dc; border-radius: 12px; padding: 8px; }
   h3 { margin: 6px 0 0; font-size: 1rem; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
   .tile { display: grid; justify-items: center; gap: 2px; padding: 8px 4px; background: #fff; border: 2px solid #e6dcfa; border-radius: 16px; cursor: pointer; }
   .tile.worn { border-color: #8e6bd8; background: #f6f1ff; }
   .tile:disabled { cursor: default; }

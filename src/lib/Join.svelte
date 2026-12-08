@@ -1,6 +1,7 @@
 <script lang="ts">
   import { NAME_MAX, type Cat as CatKind } from '../../shared/rules'
   import Cat from './Cat.svelte'
+  import CountrySelect from './CountrySelect.svelte'
   import type { GameClient } from './game.svelte'
 
   let { game }: { game: GameClient } = $props()
@@ -8,6 +9,14 @@
   let cat = $state<CatKind>('black')
   let error = $state('')
   let busy = $state(false)
+  let country = $state('TH')
+  let picked = false
+
+  $effect(() => {
+    void game.geo().then(code => {
+      if (!picked) country = code
+    })
+  })
 
   const messages = {
     name_taken: 'ชื่อนี้มีคนใช้แล้ว',
@@ -23,7 +32,7 @@
       return
     }
     busy = true
-    const r = await game.join(name, cat, 'TH')
+    const r = await game.join(name, cat, country)
     busy = false
     error = r === 'ok' ? '' : messages[r]
   }
@@ -46,6 +55,10 @@
       <span class="label">แมวขาวสโนว์นัน</span>
     </button>
   </fieldset>
+  <label>
+    ประเทศ
+    <CountrySelect value={country} onchange={code => ((picked = true), (country = code))} />
+  </label>
   {#if error}<p class="error" role="alert">{error}</p>{/if}
   <button class="start" type="submit" disabled={busy}>เริ่มเล่น</button>
 </form>

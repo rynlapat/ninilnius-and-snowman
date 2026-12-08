@@ -1,9 +1,12 @@
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; min-height: 100%; }
+@property --bg1 { syntax: '<color>'; inherits: true; initial-value: #ede6ff; }
+@property --bg2 { syntax: '<color>'; inherits: true; initial-value: #fff7ee; }
 body {
   font-family: "Sukhumvit Set", "Noto Sans Thai", system-ui, sans-serif;
   color: #3b2f4a;
-  background: linear-gradient(#ede6ff, #fff7ee);
+  background: linear-gradient(var(--bg1), var(--bg2));
   background-attachment: fixed;
+  transition: --bg1 1s, --bg2 1s;
 }
 button { font: inherit; color: inherit; }
