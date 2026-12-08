@@ -1,12 +1,17 @@
 export type Cat = 'black' | 'white'
 export type ItemId = 'milk' | 'yarn' | 'neighbor' | 'mitten' | 'box' | 'moon' | 'castle'
 export type Slot = 'head' | 'face' | 'neck'
-export type CosmeticId =
-  | 'scarf' | 'glasses' | 'bell' | 'beanie' | 'star' | 'ribbon' | 'crown' | 'flower' | 'mask' | 'wizard' | 'halo'
+export type CosmeticId = string
+export type Shape =
+  | 'flowerclip' | 'beanie' | 'pumpkin' | 'leafcrown' | 'bow' | 'beret' | 'sailorhat' | 'starband' | 'unicorn' | 'crown'
+  | 'wizard' | 'halo'
+  | 'roundglasses' | 'goggles' | 'monocle' | 'sunglasses' | 'starglasses' | 'heartglasses' | 'mask'
+  | 'scarf' | 'bell' | 'bandana' | 'lei' | 'bowtie' | 'necklace' | 'sailorcollar' | 'cape'
 export type Owned = Partial<Record<ItemId, number>>
 
 export interface Item { id: ItemId; icon: string; name: string; base: number; tap: number; auto: number }
-export interface Cosmetic { id: CosmeticId; slot: Slot; name: string; at: number | null }
+export interface Cosmetic { id: CosmeticId; slot: Slot; name: string; stage: number | null; at: number | null; shape: Shape; color: string }
+export interface StageInfo { n: number; name: string; accent: string; bg: [string, string] }
 
 export const ITEMS: readonly Item[] = [
   { id: 'milk', icon: '🥛', name: 'นมอุ่นๆ', base: 15, tap: 1, auto: 0 },
@@ -18,19 +23,69 @@ export const ITEMS: readonly Item[] = [
   { id: 'castle', icon: '🏯', name: 'ปราสาทแมว', base: 120000, tap: 0, auto: 600 },
 ]
 
-export const COSMETICS: readonly Cosmetic[] = [
-  { id: 'scarf', slot: 'neck', name: 'ผ้าพันคอแดง', at: 200 },
-  { id: 'glasses', slot: 'face', name: 'แว่นกลม', at: 1500 },
-  { id: 'bell', slot: 'neck', name: 'กระดิ่งทอง', at: 6000 },
-  { id: 'beanie', slot: 'head', name: 'หมวกไหมพรม', at: 25000 },
-  { id: 'star', slot: 'face', name: 'แว่นดาว', at: 120000 },
-  { id: 'ribbon', slot: 'head', name: 'โบว์ชมพู', at: 500000 },
-  { id: 'crown', slot: 'head', name: 'มงกุฎ', at: 2500000 },
-  { id: 'flower', slot: 'neck', name: 'พวงมาลัยดอกไม้', at: 10000000 },
-  { id: 'mask', slot: 'face', name: 'หน้ากากแมวขโมย', at: null },
-  { id: 'wizard', slot: 'head', name: 'หมวกพ่อมด', at: null },
-  { id: 'halo', slot: 'head', name: 'วงแหวนนางฟ้า', at: null },
+export const STAGES: readonly StageInfo[] = [
+  { n: 1, name: 'ชุดชมพูซากุระ', accent: '#ff8fb8', bg: ['#ffe3ee', '#fff6f9'] },
+  { n: 2, name: 'ชุดฟ้าหิมะ', accent: '#6fb3e8', bg: ['#e3f0ff', '#f7fbff'] },
+  { n: 3, name: 'ชุดส้มฟักทอง', accent: '#ff9a3c', bg: ['#fff0dc', '#fffaf2'] },
+  { n: 4, name: 'ชุดเขียวป่า', accent: '#5cb85c', bg: ['#e6f7e4', '#f8fff6'] },
+  { n: 5, name: 'ชุดม่วงลาเวนเดอร์', accent: '#9b7be0', bg: ['#efe8ff', '#fbf8ff'] },
+  { n: 6, name: 'ชุดแดงเชอร์รี', accent: '#e5484d', bg: ['#ffe5e5', '#fff8f8'] },
+  { n: 7, name: 'ชุดทะเลมิ้นต์', accent: '#2fc1b5', bg: ['#dff8f5', '#f6fffd'] },
+  { n: 8, name: 'ชุดดาราราตรี', accent: '#3d4a9e', bg: ['#dfe3ff', '#f5f6ff'] },
+  { n: 9, name: 'ชุดยูนิคอร์นพาสเทล', accent: '#c38bff', bg: ['#fdf0ff', '#f0fbff'] },
+  { n: 10, name: 'ชุดทองราชา', accent: '#f4c542', bg: ['#fff6d6', '#fffdf3'] },
 ]
+
+const STAGE_PIECES: readonly [Shape, string, Shape, string, Shape, string][] = [
+  ['scarf', 'ผ้าพันคอชมพู', 'roundglasses', 'แว่นกลมชมพู', 'flowerclip', 'กิ๊บดอกซากุระ'],
+  ['bell', 'กระดิ่งเกล็ดหิมะ', 'goggles', 'แว่นสกีฟ้า', 'beanie', 'หมวกไหมพรมฟ้า'],
+  ['bandana', 'ผ้าพันคอลายส้ม', 'monocle', 'แว่นข้างเดียว', 'pumpkin', 'หมวกฟักทอง'],
+  ['lei', 'พวงมาลัยใบไม้', 'sunglasses', 'แว่นกันแดดเขียว', 'leafcrown', 'มงกุฎใบไม้'],
+  ['bowtie', 'โบว์ไทม่วง', 'starglasses', 'แว่นดาวม่วง', 'bow', 'โบว์ใหญ่ม่วง'],
+  ['necklace', 'สร้อยเชอร์รี', 'heartglasses', 'แว่นหัวใจ', 'beret', 'หมวกเบเร่ต์แดง'],
+  ['sailorcollar', 'ปกกะลาสี', 'goggles', 'แว่นดำน้ำมิ้นต์', 'sailorhat', 'หมวกกะลาสี'],
+  ['cape', 'ผ้าคลุมดาว', 'sunglasses', 'แว่นราตรี', 'starband', 'คาดผมดาว'],
+  ['lei', 'พวงมาลัยรุ้ง', 'roundglasses', 'แว่นพาสเทล', 'unicorn', 'เขายูนิคอร์น'],
+  ['bell', 'กระดิ่งทองคำ', 'monocle', 'แว่นข้างเดียวทองคำ', 'crown', 'มงกุฎทองคำ'],
+]
+
+const sig2 = (n: number) => {
+  const p = 10 ** (Math.floor(Math.log10(n)) - 1)
+  return Math.round(n / p) * p
+}
+
+const STAGE_TARGETS: readonly number[] = [200, 1500, 6000, ...Array.from({ length: 27 }, (_, i) => sig2(6000 * 4.5 ** ((i + 1) / 3)))]
+
+export const COSMETICS: readonly Cosmetic[] = [
+  ...STAGE_PIECES.flatMap(([neck, neckName, face, faceName, head, headName], i) => {
+    const stage = STAGES[i]
+    const piece = (slot: Slot, shape: Shape, name: string, j: number): Cosmetic =>
+      ({ id: `s${stage.n}-${slot}`, slot, name, stage: stage.n, at: STAGE_TARGETS[i * 3 + j], shape, color: stage.accent })
+    return [piece('neck', neck, neckName, 0), piece('face', face, faceName, 1), piece('head', head, headName, 2)]
+  }),
+  { id: 'mask', slot: 'face', name: 'หน้ากากแมวขโมย', stage: null, at: null, shape: 'mask', color: '#6c4bb8' },
+  { id: 'wizard', slot: 'head', name: 'หมวกพ่อมด', stage: null, at: null, shape: 'wizard', color: '#5b3fa0' },
+  { id: 'halo', slot: 'head', name: 'วงแหวนนางฟ้า', stage: null, at: null, shape: 'halo', color: '#ffd84a' },
+]
+
+export const COUNTRY_CODES: readonly string[] = (
+  'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ ' +
+  'CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR ' +
+  'GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP ' +
+  'KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT ' +
+  'MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW ' +
+  'SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG ' +
+  'UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'
+).split(' ')
+export const DEFAULT_COUNTRY = 'TH'
+
+export function isCountry(x: unknown): x is string {
+  return typeof x === 'string' && COUNTRY_CODES.includes(x)
+}
+
+export function flag(code: string): string {
+  return String.fromCodePoint(...[...code].map(c => 0x1f1a5 + c.charCodeAt(0)))
+}
 
 export const OFFLINE_CAP_MS = 28_800_000
 export const BOOST_MS = 10_000
@@ -43,7 +98,6 @@ export const GOLDEN_DROP_CHANCE = 0.1
 export const TAP_BURST_PER_SEC = 20
 export const TAP_HOUR_MAX = 18_000
 export const TAP_DAY_MAX = 30_000
-export const SECOND_CAT_AT = 3
 export const SECOND_CAT_AUTO_MULT = 1.5
 export const AWAY_NOTICE_MS = 60_000
 export const SYNC_MIN_MS = 10_000
@@ -69,6 +123,23 @@ export function perSec(owned: Owned, secondCat: boolean): number {
 
 export function milestoneCosmetics(lifetime: number): CosmeticId[] {
   return COSMETICS.filter(c => c.at !== null && c.at <= lifetime).map(c => c.id)
+}
+
+export function stagePieces(n: number): Cosmetic[] {
+  return COSMETICS.filter(c => c.stage === n)
+}
+
+export function stageOf(cosmetics: readonly CosmeticId[]): number {
+  const stage = STAGES.find(st => !stagePieces(st.n).every(c => cosmetics.includes(c.id)))
+  return stage ? stage.n : STAGES.length + 1
+}
+
+export function stageForLifetime(lifetime: number): number {
+  return stageOf(milestoneCosmetics(lifetime))
+}
+
+export function nextPiece(cosmetics: readonly CosmeticId[]): Cosmetic | null {
+  return COSMETICS.find(c => c.stage !== null && !cosmetics.includes(c.id)) ?? null
 }
 
 export function currency(cat: Cat): '🐟' | '❄' {

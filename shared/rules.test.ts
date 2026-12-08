@@ -1,5 +1,8 @@
 import { expect, test } from 'vitest'
-import { ITEMS, cost, fmt, milestoneCosmetics, perSec, perTap } from './rules'
+import {
+  COSMETICS, COUNTRY_CODES, ITEMS, cost, flag, fmt, isCountry, milestoneCosmetics, nextPiece, perSec, perTap,
+  stageForLifetime, stageOf, stagePieces,
+} from './rules'
 
 test('cost grows 15% per owned and rounds up', () => {
   const milk = ITEMS[0]
@@ -17,8 +20,35 @@ test('rates', () => {
 
 test('milestones', () => {
   expect(milestoneCosmetics(199)).toEqual([])
-  expect(milestoneCosmetics(6000)).toEqual(['scarf', 'glasses', 'bell'])
-  expect(milestoneCosmetics(1e12)).not.toContain('mask')
+  expect(milestoneCosmetics(6000)).toEqual(['s1-neck', 's1-face', 's1-head'])
+  expect(milestoneCosmetics(1e15)).toHaveLength(30)
+  expect(milestoneCosmetics(1e15)).not.toContain('mask')
+})
+
+test('stage table is 10 stages of neck, face, head with rising targets', () => {
+  for (let n = 1; n <= 10; n++) expect(stagePieces(n).map(c => c.slot)).toEqual(['neck', 'face', 'head'])
+  const ats = COSMETICS.filter(c => c.stage !== null).map(c => c.at!)
+  expect(ats.slice(0, 3)).toEqual([200, 1500, 6000])
+  for (let i = 1; i < ats.length; i++) expect(ats[i]).toBeGreaterThan(ats[i - 1])
+  expect(new Set(COSMETICS.map(c => c.id)).size).toBe(33)
+})
+
+test('stage progress helpers', () => {
+  expect(stageOf([])).toBe(1)
+  expect(stageOf(['s1-neck', 's1-face', 's1-head', 'mask'])).toBe(2)
+  expect(stageOf(milestoneCosmetics(1e15))).toBe(11)
+  expect(stageForLifetime(1500)).toBe(1)
+  expect(nextPiece(['s1-neck'])?.id).toBe('s1-face')
+  expect(nextPiece(milestoneCosmetics(1e15))).toBeNull()
+})
+
+test('countries', () => {
+  expect(isCountry('TH')).toBe(true)
+  expect(isCountry('th')).toBe(false)
+  expect(isCountry('ZZ')).toBe(false)
+  expect(isCountry('THA')).toBe(false)
+  expect(COUNTRY_CODES).toHaveLength(249)
+  expect(flag('TH')).toBe('🇹🇭')
 })
 
 test('fmt', () => {
