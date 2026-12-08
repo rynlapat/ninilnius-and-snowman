@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from 'vitest'
+import { stagePieces } from './rules'
 import { advance, applyEvents, goldenVisible, newState, rebase, type GameState } from './sim'
 
 const rng = () => 0.5
@@ -6,7 +7,7 @@ const t0 = Date.UTC(2026, 11, 8, 3)
 let s: GameState
 
 beforeEach(() => {
-  s = newState('black', t0, rng)
+  s = newState('black', 'TH', t0, rng)
 })
 
 test('new state starts empty with a golden fish scheduled', () => {
@@ -43,7 +44,7 @@ test('hour and day caps', () => {
 
 test('day cap resets at Thai midnight', () => {
   const nearMidnight = Date.UTC(2026, 11, 8, 16, 59)
-  const a = newState('white', nearMidnight - 3600_000 * 3, rng)
+  const a = newState('white', 'TH', nearMidnight - 3600_000 * 3, rng)
   applyEvents(a, [{ type: 'tap', n: 30_000, boosted: false }], nearMidnight)
   applyEvents(a, [{ type: 'tap', n: 10, boosted: false }], nearMidnight + 2 * 60_000)
   expect(a.day.count).toBe(10)
@@ -97,17 +98,45 @@ test('cosmetics unlock and second cat arrives at 3', () => {
   s.balance = 0
   s.owned = { yarn: 1 }
   advance(s, t0 + 1000)
-  expect(s.cosmetics).toEqual(['scarf', 'glasses', 'bell'])
+  expect(s.cosmetics).toEqual(['s1-neck', 's1-face', 's1-head'])
   expect(s.secondCat).toBe(true)
+  const outfit = { neck: 's1-neck', face: 's1-face', head: 's1-head' }
+  expect(s.outfits.main).toEqual(outfit)
+  expect(s.outfits.second).toEqual(outfit)
+})
+
+test('auto equip replaces only that slot', () => {
+  s.cosmetics = ['s1-neck', 's1-face', 's1-head', 'wizard']
+  s.outfits.main = { head: 'wizard', face: 's1-face' }
+  s.lifetime = stagePieces(2)[0].at! - 1
+  s.owned = { yarn: 1 }
+  advance(s, t0 + 1000)
+  expect(s.outfits.main).toEqual({ head: 'wizard', face: 's1-face', neck: 's2-neck' })
+})
+
+test('golden pieces do not equip or bring the second cat', () => {
+  s.cosmetics = ['s1-neck', 's1-face']
+  applyEvents(s, [{ type: 'golden', id: 1 }], s.golden.at, () => 0)
+  expect(s.cosmetics).toContain('mask')
+  expect(s.secondCat).toBe(false)
+  expect(s.outfits.main.face).toBeUndefined()
+})
+
+test('country event validates', () => {
+  applyEvents(s, [{ type: 'country', code: 'JP' }], t0)
+  expect(s.country).toBe('JP')
+  expect(applyEvents(s, [{ type: 'country', code: 'ZZ' }], t0).rejected).toBe(1)
+  expect(applyEvents(s, [{ type: 'country', code: 'jp' }], t0).rejected).toBe(1)
+  expect(s.country).toBe('JP')
 })
 
 test('equip rules', () => {
-  expect(applyEvents(s, [{ type: 'equip', who: 'main', slot: 'neck', cosmetic: 'scarf' }], t0).rejected).toBe(1)
-  s.cosmetics = ['scarf']
-  expect(applyEvents(s, [{ type: 'equip', who: 'main', slot: 'head', cosmetic: 'scarf' }], t0).rejected).toBe(1)
-  applyEvents(s, [{ type: 'equip', who: 'main', slot: 'neck', cosmetic: 'scarf' }], t0)
-  expect(s.outfits.main.neck).toBe('scarf')
-  expect(applyEvents(s, [{ type: 'equip', who: 'second', slot: 'neck', cosmetic: 'scarf' }], t0).rejected).toBe(1)
+  expect(applyEvents(s, [{ type: 'equip', who: 'main', slot: 'neck', cosmetic: 's1-neck' }], t0).rejected).toBe(1)
+  s.cosmetics = ['s1-neck']
+  expect(applyEvents(s, [{ type: 'equip', who: 'main', slot: 'head', cosmetic: 's1-neck' }], t0).rejected).toBe(1)
+  applyEvents(s, [{ type: 'equip', who: 'main', slot: 'neck', cosmetic: 's1-neck' }], t0)
+  expect(s.outfits.main.neck).toBe('s1-neck')
+  expect(applyEvents(s, [{ type: 'equip', who: 'second', slot: 'neck', cosmetic: 's1-neck' }], t0).rejected).toBe(1)
   applyEvents(s, [{ type: 'equip', who: 'main', slot: 'neck', cosmetic: null }], t0)
   expect(s.outfits.main.neck).toBeUndefined()
 })

@@ -1,7 +1,7 @@
 import {
   BOOST_MS, BOOST_MULT, COSMETICS, GOLDEN_DROP_CHANCE, GOLDEN_GRACE_MS, GOLDEN_MAX_MS, GOLDEN_MIN_MS,
-  GOLDEN_VISIBLE_MS, ITEMS, OFFLINE_CAP_MS, SECOND_CAT_AT, TAP_BURST_PER_SEC, TAP_DAY_MAX, TAP_HOUR_MAX,
-  THAI_OFFSET_MS, cost, milestoneCosmetics, perSec, perTap,
+  GOLDEN_VISIBLE_MS, ITEMS, OFFLINE_CAP_MS, TAP_BURST_PER_SEC, TAP_DAY_MAX, TAP_HOUR_MAX,
+  THAI_OFFSET_MS, cost, isCountry, milestoneCosmetics, perSec, perTap, stageOf,
   type Cat, type CosmeticId, type ItemId, type Owned, type Slot,
 } from './rules'
 
@@ -10,6 +10,7 @@ export type Outfit = Partial<Record<Slot, CosmeticId>>
 
 export interface GameState {
   cat: Cat
+  country: string
   balance: number
   lifetime: number
   owned: Owned
@@ -36,6 +37,7 @@ export type GameEvent =
   | { type: 'golden'; id: number }
   | { type: 'equip'; who: Who; slot: Slot; cosmetic: CosmeticId | null }
   | { type: 'front'; who: Who }
+  | { type: 'country'; code: string }
 
 export type Rng = () => number
 
@@ -44,9 +46,10 @@ const hourKey = (now: number) => Math.floor(now / 3_600_000)
 const dayKey = (now: number) => Math.floor((now + THAI_OFFSET_MS) / 86_400_000)
 const nextGoldenAt = (now: number, rng: Rng) => now + GOLDEN_MIN_MS + rng() * (GOLDEN_MAX_MS - GOLDEN_MIN_MS)
 
-export function newState(cat: Cat, now: number, rng: Rng): GameState {
+export function newState(cat: Cat, country: string, now: number, rng: Rng): GameState {
   return {
     cat,
+    country,
     balance: 0,
     lifetime: 0,
     owned: {},
@@ -69,8 +72,14 @@ export function newState(cat: Cat, now: number, rng: Rng): GameState {
 }
 
 function unlock(s: GameState) {
-  for (const id of milestoneCosmetics(s.lifetime)) if (!s.cosmetics.includes(id)) s.cosmetics.push(id)
-  if (s.cosmetics.length >= SECOND_CAT_AT) s.secondCat = true
+  for (const id of milestoneCosmetics(s.lifetime)) {
+    if (s.cosmetics.includes(id)) continue
+    s.cosmetics.push(id)
+    const slot = COSMETICS.find(c => c.id === id)!.slot
+    s.outfits.main[slot] = id
+    s.outfits.second[slot] = id
+  }
+  s.secondCat = stageOf(s.cosmetics) > 1
 }
 
 function credit(s: GameState, amount: number) {
@@ -170,6 +179,10 @@ function apply(s: GameState, e: GameEvent, now: number, rng?: Rng): { rejected: 
     case 'front':
       if (e.who === 'second' && !s.secondCat) return no
       s.front = e.who
+      return ok
+    case 'country':
+      if (!isCountry(e.code)) return no
+      s.country = e.code
       return ok
   }
 }
