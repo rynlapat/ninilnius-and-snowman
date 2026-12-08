@@ -1,13 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { COSMETICS, STAGES, type Cat as CatKind } from '../../shared/rules'
+  import { COSMETICS, STAGES, stagePieces, type Cat as CatKind } from '../../shared/rules'
   import Cat from './Cat.svelte'
-  import { celebrations, type Seen } from './celebrate'
+  import { queue, type Seen, type Show } from './celebrate'
   import type { GameClient } from './game.svelte'
 
   let { game }: { game: GameClient } = $props()
-
-  type Show = { kind: 'item'; id: string } | { kind: 'stage'; n: number }
 
   const KEY = 'nn-sn-seen-v2'
   const NAMES: Record<CatKind, string> = { black: 'นินิลเนียส', white: 'สโนว์นัน' }
@@ -24,8 +22,7 @@
   let button = $state<HTMLButtonElement>()
   let seen = load()
   let queued: Seen = seen ? { cosmetics: [...seen.cosmetics], stages: [...seen.stages] } : { cosmetics: [], stages: [] }
-  const toasts: Show[] = []
-  const overlays: Show[] = []
+  const shows: Show[] = []
   let timer: ReturnType<typeof setTimeout> | undefined
 
   const s = $derived(game.state!)
@@ -38,6 +35,7 @@
     const show = current
     return show?.kind === 'stage' ? STAGES[show.n - 1] : undefined
   })
+  const stageOutfit = $derived(stage ? Object.fromEntries(stagePieces(stage.n).map(c => [c.slot, c.id])) : {})
 
   function load(): Seen | null {
     try {
@@ -55,17 +53,19 @@
   $effect(() => {
     const cosmetics = game.state?.cosmetics
     if (!cosmetics) return
-    const found = celebrations(cosmetics, queued)
+    const found = queue(cosmetics, queued)
     untrack(() => {
-      queued = { cosmetics: [...queued.cosmetics, ...found.items], stages: [...queued.stages, ...found.stages] }
+      queued = {
+        cosmetics: [...queued.cosmetics, ...found.flatMap(f => (f.kind === 'item' ? [f.id] : []))],
+        stages: [...queued.stages, ...found.flatMap(f => (f.kind === 'stage' ? [f.n] : []))],
+      }
       if (!seen) {
         seen = { cosmetics: [...queued.cosmetics], stages: [...queued.stages] }
         save(seen)
         return
       }
-      if (found.items.length === 0 && found.stages.length === 0) return
-      toasts.push(...found.items.map(id => ({ kind: 'item', id }) as const))
-      overlays.push(...found.stages.map(n => ({ kind: 'stage', n }) as const))
+      if (found.length === 0) return
+      shows.push(...found)
       pump()
     })
   })
@@ -78,7 +78,7 @@
 
   function pump() {
     if (current || !seen) return
-    const next = toasts.shift() ?? overlays.shift()
+    const next = shows.shift()
     if (!next) return
     current = next
     if (next.kind === 'item') seen.cosmetics.push(next.id)
@@ -111,9 +111,9 @@
       <p>ได้ครบ{stage.name}แล้ว</p>
       <div class="cats">
         {#if stage.n === 1}
-          <span class="bounce late"><Cat kind={other} outfit={s.outfits.second} size={120} /></span>
+          <span class="bounce late"><Cat kind={other} outfit={stageOutfit} size={120} /></span>
         {/if}
-        <span class="bounce"><Cat kind={s.cat} outfit={s.outfits.main} size={170} /></span>
+        <span class="bounce"><Cat kind={s.cat} outfit={stageOutfit} size={170} /></span>
       </div>
       {#if stage.n === 1}
         <p class="helper">{NAMES[other]} มาช่วยแล้ว! รายได้อัตโนมัติ x1.5</p>
