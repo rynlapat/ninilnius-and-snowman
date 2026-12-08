@@ -1,5 +1,5 @@
-import type { JoinResponse, LeaderboardResponse, StateResponse, SyncResponse } from '../../shared/api'
-import { MAX_SYNC_EVENTS, SYNC_MIN_MS, type Cat, type CosmeticId, type ItemId, type Slot } from '../../shared/rules'
+import type { GeoResponse, JoinResponse, LeaderboardResponse, StateResponse, SyncResponse } from '../../shared/api'
+import { DEFAULT_COUNTRY, MAX_SYNC_EVENTS, SYNC_MIN_MS, isCountry, type Cat, type CosmeticId, type ItemId, type Slot } from '../../shared/rules'
 import { advance, applyEvents, goldenVisible, rebase, type GameEvent, type GameState, type Who } from '../../shared/sim'
 import { api } from './api'
 
@@ -51,8 +51,8 @@ export class GameClient {
     return this.#now() + this.#offset
   }
 
-  async join(name: string, cat: Cat): Promise<'ok' | 'name_taken' | 'invalid' | 'offline'> {
-    const r = await api<JoinResponse>(this.#fetch, '/api/players', { method: 'POST', body: JSON.stringify({ name, cat }) })
+  async join(name: string, cat: Cat, country: string): Promise<'ok' | 'name_taken' | 'invalid' | 'offline'> {
+    const r = await api<JoinResponse>(this.#fetch, '/api/players', { method: 'POST', body: JSON.stringify({ name, cat, country }) })
     if (!r.ok) return r.status === 409 ? 'name_taken' : r.status === 400 ? 'invalid' : 'offline'
     this.#token = r.data.token
     this.#seq = 0
@@ -118,6 +118,10 @@ export class GameClient {
     this.#act({ type: 'front', who })
   }
 
+  setCountry(code: string): void {
+    this.#act({ type: 'country', code })
+  }
+
   flush(force = false, keepalive = false): Promise<void> {
     if (this.#inflight) return force ? this.#inflight.then(() => this.flush(true, keepalive)) : this.#inflight
     if (!this.#token || this.pending.length === 0) return Promise.resolve()
@@ -131,9 +135,14 @@ export class GameClient {
     return this.#inflight
   }
 
-  async leaderboard(): Promise<LeaderboardResponse | null> {
-    const r = await api<LeaderboardResponse>(this.#fetch, '/api/leaderboard', {}, this.#token)
+  async leaderboard(scope: 'world' | 'country'): Promise<LeaderboardResponse | null> {
+    const r = await api<LeaderboardResponse>(this.#fetch, `/api/leaderboard?scope=${scope}`, {}, this.#token)
     return r.ok ? r.data : null
+  }
+
+  async geo(): Promise<string> {
+    const r = await api<GeoResponse>(this.#fetch, '/api/geo', {})
+    return r.ok && isCountry(r.data?.country) ? r.data.country : DEFAULT_COUNTRY
   }
 
   async #send(batch: Batch, keepalive: boolean): Promise<void> {

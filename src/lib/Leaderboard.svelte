@@ -10,7 +10,7 @@
   let failed = $state(false)
 
   async function refresh() {
-    const r = await game.leaderboard()
+    const r = await game.leaderboard('world')
     failed = r === null
     if (r) data = r
   }

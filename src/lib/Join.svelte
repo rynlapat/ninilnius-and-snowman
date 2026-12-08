@@ -23,7 +23,7 @@
       return
     }
     busy = true
-    const r = await game.join(name, cat)
+    const r = await game.join(name, cat, 'TH')
     busy = false
     error = r === 'ok' ? '' : messages[r]
   }

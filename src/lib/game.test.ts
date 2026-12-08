@@ -25,7 +25,7 @@ function fakeServer(skew = 0) {
     const body = init?.body ? JSON.parse(String(init.body)) : null
     if (url.endsWith('/api/players')) {
       const token = `t${players.size}`
-      players.set(token, newState(body.cat, clock(), () => 0.5))
+      players.set(token, newState(body.cat, body.country ?? 'TH', clock(), () => 0.5))
       return json({ token, state: players.get(token), serverNow: clock() }, 201)
     }
     const token = new Headers(init?.headers).get('authorization')?.slice(7) ?? ''
@@ -66,15 +66,16 @@ beforeEach(() => {
 test('join stores token and state', async () => {
   const storage = memory()
   const c = client(fakeServer(), storage)
-  expect(await c.join('มิว', 'white')).toBe('ok')
+  expect(await c.join('มิว', 'white', 'JP')).toBe('ok')
   expect(c.joined).toBe(true)
   expect(c.state?.cat).toBe('white')
+  expect(c.state?.country).toBe('JP')
   expect(JSON.parse(storage.data.get(KEY)!).token).toBe('t0')
 })
 
 test('tap is optimistic and batched', async () => {
   const c = client(fakeServer())
-  await c.join('a', 'black')
+  await c.join('a', 'black', 'TH')
   c.tap(); c.tap(); c.tap()
   expect(c.state?.balance).toBe(3)
   expect(c.pending).toHaveLength(1)
@@ -84,7 +85,7 @@ test('tap is optimistic and batched', async () => {
 test('flush rebases unsent events', async () => {
   const server = fakeServer()
   const c = client(server)
-  await c.join('a', 'black')
+  await c.join('a', 'black', 'TH')
   c.tap(); c.tap(); c.tap()
   let release = () => {}
   server.ctl.gate = new Promise(r => { release = r })
@@ -99,7 +100,7 @@ test('flush rebases unsent events', async () => {
 
 test('uses server clock offset', async () => {
   const c = client(fakeServer(3 * 3600_000))
-  await c.join('a', 'black')
+  await c.join('a', 'black', 'TH')
   const due = c.state!.golden.at
   now = due - 3 * 3600_000 + 1
   expect(goldenVisible(c.state!, c.serverNow())).toBe(true)
@@ -110,7 +111,7 @@ test('keeps pending events across reload and retries after failure', async () =>
   const server = fakeServer()
   const storage = memory()
   const c = client(server, storage)
-  await c.join('a', 'black')
+  await c.join('a', 'black', 'TH')
   c.tap()
   server.ctl.down = true
   await c.flush(true)
@@ -132,7 +133,7 @@ test('offline reload still has the last state', async () => {
   const server = fakeServer()
   const storage = memory()
   const c = client(server, storage)
-  await c.join('a', 'black')
+  await c.join('a', 'black', 'TH')
   c.tap()
   server.ctl.down = true
   const again = client(server, storage)
@@ -146,7 +147,7 @@ test('401 logs out', async () => {
   const server = fakeServer()
   const storage = memory()
   const c = client(server, storage)
-  await c.join('a', 'black')
+  await c.join('a', 'black', 'TH')
   server.players.clear()
   await c.load()
   expect(c.joined).toBe(false)
@@ -156,7 +157,7 @@ test('401 logs out', async () => {
 test('lost reply then more taps then retry keeps everything', async () => {
   const server = fakeServer()
   const c = client(server)
-  await c.join('a', 'black')
+  await c.join('a', 'black', 'TH')
   c.tap(); c.tap(); c.tap()
   server.ctl.loseReply = true
   await c.flush(true)
@@ -173,7 +174,7 @@ test('reload after a lost reply does not count the batch twice', async () => {
   const server = fakeServer()
   const storage = memory()
   const c = client(server, storage)
-  await c.join('a', 'black')
+  await c.join('a', 'black', 'TH')
   for (let i = 0; i < 10; i++) c.tap()
   server.ctl.loseReply = true
   await c.flush(true)
@@ -190,11 +191,21 @@ test('reload after a lost reply does not count the batch twice', async () => {
 test('batches are capped and keepalive is only for the hidden-tab flush', async () => {
   const server = fakeServer()
   const c = client(server)
-  await c.join('a', 'black')
+  await c.join('a', 'black', 'TH')
   for (let i = 0; i < 600; i++) c.setFront('main')
   await c.flush(true)
   await c.flush(true, true)
   expect(server.sizes).toEqual([500, 100])
   expect(server.keepalive).toEqual([false, true])
   expect(c.pending).toHaveLength(0)
+})
+
+test('setCountry is optimistic and synced', async () => {
+  const server = fakeServer()
+  const c = client(server)
+  await c.join('a', 'black', 'TH')
+  c.setCountry('JP')
+  expect(c.state?.country).toBe('JP')
+  await c.flush(true)
+  expect(server.players.get('t0')?.country).toBe('JP')
 })
