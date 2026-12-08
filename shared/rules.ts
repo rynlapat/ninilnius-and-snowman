@@ -5,8 +5,9 @@ export type CosmeticId = string
 export type Shape =
   | 'flowerclip' | 'beanie' | 'pumpkin' | 'leafcrown' | 'bow' | 'beret' | 'sailorhat' | 'starband' | 'unicorn' | 'crown'
   | 'wizard' | 'halo'
-  | 'roundglasses' | 'goggles' | 'monocle' | 'sunglasses' | 'starglasses' | 'heartglasses' | 'mask'
-  | 'scarf' | 'bell' | 'bandana' | 'lei' | 'bowtie' | 'necklace' | 'sailorcollar' | 'cape'
+  | 'roundglasses' | 'goggles' | 'catglasses' | 'sunglasses' | 'starglasses' | 'heartglasses' | 'divemask' | 'moonglasses'
+  | 'visor' | 'monocle' | 'mask'
+  | 'scarf' | 'snowpendant' | 'bandana' | 'vine' | 'bowtie' | 'necklace' | 'sailorcollar' | 'cape' | 'lei' | 'bell'
 export type Owned = Partial<Record<ItemId, number>>
 
 export interface Item { id: ItemId; icon: string; name: string; base: number; tap: number; auto: number }
@@ -38,28 +39,28 @@ export const STAGES: readonly StageInfo[] = [
 
 const STAGE_PIECES: readonly [Shape, string, Shape, string, Shape, string][] = [
   ['scarf', 'ผ้าพันคอชมพู', 'roundglasses', 'แว่นกลมชมพู', 'flowerclip', 'กิ๊บดอกซากุระ'],
-  ['bell', 'กระดิ่งเกล็ดหิมะ', 'goggles', 'แว่นสกีฟ้า', 'beanie', 'หมวกไหมพรมฟ้า'],
-  ['bandana', 'ผ้าพันคอลายส้ม', 'monocle', 'แว่นข้างเดียว', 'pumpkin', 'หมวกฟักทอง'],
-  ['lei', 'พวงมาลัยใบไม้', 'sunglasses', 'แว่นกันแดดเขียว', 'leafcrown', 'มงกุฎใบไม้'],
+  ['snowpendant', 'จี้เกล็ดหิมะ', 'goggles', 'แว่นสกีฟ้า', 'beanie', 'หมวกไหมพรมฟ้า'],
+  ['bandana', 'ผ้าพันคอลายส้ม', 'catglasses', 'แว่นตาแมวส้ม', 'pumpkin', 'หมวกฟักทอง'],
+  ['vine', 'สร้อยเถาวัลย์', 'sunglasses', 'แว่นกันแดดเขียว', 'leafcrown', 'มงกุฎใบไม้'],
   ['bowtie', 'โบว์ไทม่วง', 'starglasses', 'แว่นดาวม่วง', 'bow', 'โบว์ใหญ่ม่วง'],
   ['necklace', 'สร้อยเชอร์รี', 'heartglasses', 'แว่นหัวใจ', 'beret', 'หมวกเบเร่ต์แดง'],
-  ['sailorcollar', 'ปกกะลาสี', 'goggles', 'แว่นดำน้ำมิ้นต์', 'sailorhat', 'หมวกกะลาสี'],
-  ['cape', 'ผ้าคลุมดาว', 'sunglasses', 'แว่นราตรี', 'starband', 'คาดผมดาว'],
-  ['lei', 'พวงมาลัยรุ้ง', 'roundglasses', 'แว่นพาสเทล', 'unicorn', 'เขายูนิคอร์น'],
+  ['sailorcollar', 'ปกกะลาสี', 'divemask', 'หน้ากากดำน้ำมิ้นต์', 'sailorhat', 'หมวกกะลาสี'],
+  ['cape', 'ผ้าคลุมดาว', 'moonglasses', 'แว่นพระจันทร์', 'starband', 'คาดผมดาว'],
+  ['lei', 'พวงมาลัยรุ้ง', 'visor', 'แว่นไวเซอร์พาสเทล', 'unicorn', 'เขายูนิคอร์น'],
   ['bell', 'กระดิ่งทองคำ', 'monocle', 'แว่นข้างเดียวทองคำ', 'crown', 'มงกุฎทองคำ'],
 ]
 
 const STAGE_TARGETS: readonly number[] = [
-  200, 1_500, 6_000,
-  1_200_000, 2_400_000, 3_600_000,
-  10_000_000, 17_000_000, 23_000_000,
-  350_000_000, 670_000_000, 990_000_000,
-  1_600_000_000, 2_100_000_000, 2_700_000_000,
-  4_100_000_000, 5_600_000_000, 7_000_000_000,
-  8_300_000_000, 9_700_000_000, 11_000_000_000,
-  13_000_000_000, 14_000_000_000, 16_000_000_000,
-  18_000_000_000, 19_000_000_000, 21_000_000_000,
-  24_000_000_000, 26_000_000_000, 29_000_000_000,
+  200, 220_000, 2_700_000,
+  13_000_000, 23_000_000, 33_000_000,
+  340_000_000, 640_000_000, 940_000_000,
+  1_500_000_000, 2_100_000_000, 2_700_000_000,
+  3_400_000_000, 4_000_000_000, 4_700_000_000,
+  6_200_000_000, 7_700_000_000, 9_200_000_000,
+  10_000_000_000, 12_000_000_000, 13_000_000_000,
+  15_000_000_000, 16_000_000_000, 18_000_000_000,
+  20_000_000_000, 21_000_000_000, 23_000_000_000,
+  25_000_000_000, 27_000_000_000, 29_000_000_000,
 ]
 
 export const COSMETICS: readonly Cosmetic[] = [

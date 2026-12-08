@@ -20,7 +20,7 @@ test('rates', () => {
 
 test('milestones', () => {
   expect(milestoneCosmetics(199)).toEqual([])
-  expect(milestoneCosmetics(6000)).toEqual(['s1-neck', 's1-face', 's1-head'])
+  expect(milestoneCosmetics(stagePieces(1)[2].at!)).toEqual(['s1-neck', 's1-face', 's1-head'])
   expect(milestoneCosmetics(1e15)).toHaveLength(30)
   expect(milestoneCosmetics(1e15)).not.toContain('mask')
 })
@@ -28,16 +28,21 @@ test('milestones', () => {
 test('stage table is 10 stages of neck, face, head with rising targets', () => {
   for (let n = 1; n <= 10; n++) expect(stagePieces(n).map(c => c.slot)).toEqual(['neck', 'face', 'head'])
   const ats = COSMETICS.filter(c => c.stage !== null).map(c => c.at!)
-  expect(ats.slice(0, 3)).toEqual([200, 1500, 6000])
+  expect(ats[0]).toBe(200)
   for (let i = 1; i < ats.length; i++) expect(ats[i]).toBeGreaterThan(ats[i - 1])
   expect(new Set(COSMETICS.map(c => c.id)).size).toBe(33)
+})
+
+test('no shape repeats across stage pieces', () => {
+  const shapes = COSMETICS.filter(c => c.stage !== null).map(c => c.shape)
+  expect(new Set(shapes).size).toBe(30)
 })
 
 test('stage progress helpers', () => {
   expect(stageOf([])).toBe(1)
   expect(stageOf(['s1-neck', 's1-face', 's1-head', 'mask'])).toBe(2)
   expect(stageOf(milestoneCosmetics(1e15))).toBe(11)
-  expect(stageForLifetime(1500)).toBe(1)
+  expect(stageForLifetime(stagePieces(1)[2].at! - 1)).toBe(1)
   expect(nextPiece(['s1-neck'])?.id).toBe('s1-face')
   expect(nextPiece(milestoneCosmetics(1e15))).toBeNull()
 })

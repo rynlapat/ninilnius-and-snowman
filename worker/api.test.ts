@@ -2,6 +2,7 @@ import { SELF, env } from 'cloudflare:test'
 import { expect, test } from 'vitest'
 import type { JoinResponse, LeaderboardResponse, StateResponse, SyncResponse } from '../shared/api'
 import type { GameEvent, GameState } from '../shared/sim'
+import { stagePieces } from '../shared/rules'
 import { hashToken } from './auth'
 import { loadByToken, saveIfVersion } from './db'
 
@@ -218,7 +219,7 @@ test('country leaderboard ranks within the country', async () => {
 })
 
 test('leaderboard rows carry stage badge from stored lifetime', async () => {
-  await insertRaw('badge', 6000, 1_000_000, Date.now() - 3600_000)
+  await insertRaw('badge', stagePieces(1)[2].at!, 1_000_000, Date.now() - 3600_000)
   const b = await board()
   expect(b.top.find(r => r.name === 'badge')?.stage).toBe(2)
 })

@@ -27,6 +27,11 @@
     const angle = (Math.atan2(2 * (1 - t) * (14 - 70) + 2 * t * (70 - 14), 2 * (1 - t) * 54 + 2 * t * 54) * 180) / Math.PI
     return { x, y, angle: angle + (i % 2 ? 25 : -25) }
   })
+  const vineLeaves = Array.from({ length: 9 }, (_, i) => {
+    const t = (i + 1) / 10
+    const angle = (Math.atan2(72 * (1 - 2 * t), 100) * 180) / Math.PI
+    return { ...onNeck(t), angle: angle + (i % 2 ? 40 : -40) }
+  })
   const star = (cx: number, cy: number, r: number) =>
     Array.from({ length: 10 }, (_, i) => {
       const a = (Math.PI / 5) * i - Math.PI / 2
@@ -48,6 +53,21 @@
   <circle cx="100" cy="186" r="10" fill={color} stroke={dark} stroke-width="2" />
   <path d="M93 186 H107" stroke={dark} stroke-width="2" />
   <circle cx="100" cy="191" r="2" fill={dark} />
+{:else if shape === 'snowpendant'}
+  <path d="M54 168 Q100 194 146 168" stroke={color} stroke-width="6" stroke-linecap="round" fill="none" />
+  <circle cx="100" cy="182" r="3" fill="none" stroke={dark} stroke-width="2" />
+  <g stroke={color} stroke-width="3.5" stroke-linecap="round">
+    {#each [0, 60, 120] as a}
+      <path d="M100 179 V201" transform="rotate({a} 100 190)" />
+    {/each}
+  </g>
+  <circle cx="100" cy="190" r="3.5" fill="#ffffff" stroke={dark} stroke-width="1.5" />
+{:else if shape === 'vine'}
+  <path d={neckCurve} stroke={dark} stroke-width="4" stroke-linecap="round" fill="none" />
+  {#each vineLeaves as l}
+    <ellipse cx={l.x} cy={l.y} rx="9" ry="4.5" fill={color} stroke={dark} stroke-width="1.5" transform="rotate({l.angle} {l.x} {l.y})" />
+  {/each}
+  <circle cx="100" cy="190" r="4" fill="#ff9ebf" />
 {:else if shape === 'bandana'}
   <path d={neckCurve} stroke={color} stroke-width="10" stroke-linecap="round" fill="none" />
   <polygon points="70,176 130,176 100,210" fill={color} stroke={dark} stroke-width="2" stroke-linejoin="round" />
@@ -117,6 +137,40 @@
     <path d={heart(128, 108)} />
   </g>
   <path d="M94 104 Q100 98 106 104" stroke={dark} stroke-width="3" fill="none" />
+{:else if shape === 'catglasses'}
+  <g stroke={color} stroke-width="4" fill="#ffffff" fill-opacity="0.15">
+    <ellipse cx="72" cy="112" rx="20" ry="16" />
+    <ellipse cx="128" cy="112" rx="20" ry="16" />
+    <path d="M92 108 Q100 103 108 108" fill="none" />
+  </g>
+  <g fill={color} stroke={dark} stroke-width="1.5" stroke-linejoin="round">
+    <polygon points="54,104 42,88 64,97" />
+    <polygon points="146,104 158,88 136,97" />
+  </g>
+{:else if shape === 'divemask'}
+  <path d="M28 110 H44 M156 110 H172" stroke={dark} stroke-width="8" stroke-linecap="round" />
+  <rect x="44" y="88" width="112" height="44" rx="18" fill={light} fill-opacity="0.35" stroke={color} stroke-width="6" />
+  <path d="M100 90 V130" stroke={color} stroke-width="4" />
+  <path d="M158 126 Q174 118 172 80 V62" stroke={color} stroke-width="6" stroke-linecap="round" fill="none" />
+  <rect x="166" y="54" width="12" height="10" rx="3" fill={dark} />
+  <path d="M54 98 L62 92 M110 98 L118 92" stroke="#ffffff" stroke-width="3" stroke-linecap="round" />
+{:else if shape === 'moonglasses'}
+  <g fill="none" stroke={color} stroke-width="2" opacity="0.7">
+    <circle cx="72" cy="110" r="22" />
+    <circle cx="128" cy="110" r="22" />
+  </g>
+  <g fill={color} stroke={dark} stroke-width="1.5" stroke-linejoin="round">
+    <path d="M72 88 A22 22 0 0 0 72 132 A10 22 0 0 1 72 88 Z" />
+    <path d="M128 88 A22 22 0 0 0 128 132 A10 22 0 0 1 128 88 Z" />
+  </g>
+  <path d="M94 108 Q100 102 106 108" stroke={color} stroke-width="3" fill="none" />
+  <polygon points={star(100, 92, 6)} fill="#ffd84a" />
+{:else if shape === 'visor'}
+  <rect x="40" y="92" width="120" height="34" rx="17" fill={color} fill-opacity="0.55" stroke="#ffffff" stroke-width="3" />
+  <path d="M52 102 H148" stroke="#ff9ebf" stroke-width="3" stroke-linecap="round" />
+  <path d="M50 110 H150" stroke="#ffd84a" stroke-width="3" stroke-linecap="round" />
+  <path d="M52 118 H148" stroke="#9fdcff" stroke-width="3" stroke-linecap="round" />
+  <rect x="40" y="92" width="120" height="34" rx="17" fill="none" stroke={dark} stroke-width="1.5" />
 {:else if shape === 'mask'}
   <path
     d="M36 110 Q36 92 60 92 H140 Q164 92 164 110 Q164 128 140 128 H60 Q36 128 36 110 Z M72 98 a12 12 0 1 0 0.01 0 Z M128 98 a12 12 0 1 0 0.01 0 Z"

@@ -94,7 +94,7 @@ test('boosted auto income during boost window', () => {
 })
 
 test('cosmetics unlock and second cat arrives at 3', () => {
-  s.lifetime = 5999
+  s.lifetime = stagePieces(1)[2].at! - 1
   s.balance = 0
   s.owned = { yarn: 1 }
   advance(s, t0 + 1000)
