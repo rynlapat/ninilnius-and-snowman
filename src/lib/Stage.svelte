@@ -64,6 +64,8 @@
     setTimeout(() => (toast = ''), 4000)
   })
 
+  const rate = (n: number) => (n < 100 && !Number.isInteger(n) ? n.toFixed(1) : fmt(n))
+
   function tapAt(el: HTMLElement, x: number, y: number) {
     const gained = perTap(s.owned) * (now < s.boostUntil ? 7 : 1)
     game.tap()
@@ -103,7 +105,7 @@
 <section class="stage" bind:this={stage}>
   <header>
     <div class="balance" aria-live="polite">{icon} {fmt(s.balance)}</div>
-    <div class="rates">แตะละ {fmt(perTap(s.owned))} · {fmt(perSec(s.owned, s.secondCat))} ต่อวินาที</div>
+    <div class="rates">แตะละ {fmt(perTap(s.owned))} · {rate(perSec(s.owned, s.secondCat))} ต่อวินาที</div>
   </header>
 
   {#if game.status === 'offline'}
